@@ -3,6 +3,11 @@
 All notable changes to NNA Clicker are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.2] - Unreleased
+
+### Fixed
+- Shizuku mode recorded 0 actions on devices that list a touchpad or pen before the touchscreen, such as the Samsung Galaxy Tab S8 (#10). The app now prefers the real finger touchscreen.
+
 ## [2.3.1] - 2026-11-24
 
 ### Changed

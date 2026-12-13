@@ -1,0 +1,1 @@
+- Fixed Shizuku recording on devices with a touchpad or pen listed before the touchscreen (e.g. Galaxy Tab S8)

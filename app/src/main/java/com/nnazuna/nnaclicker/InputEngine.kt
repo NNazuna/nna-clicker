@@ -85,27 +85,8 @@ class InputEngine {
             val p = Runtime.getRuntime().exec(arrayOf("getevent", "-pl"))
             val text = p.inputStream.bufferedReader().readText()
             p.waitFor()
-            val maxRe = Regex("min (-?\\d+), max (-?\\d+)")
-            var path: String? = null
-            var x: Pair<Int, Int>? = null
-            var y: Pair<Int, Int>? = null
-            var found: Device? = null
-            for (line in text.lines()) {
-                if (line.startsWith("add device")) {
-                    if (found == null && path != null && x != null && y != null) {
-                        found = Device(path, x.first, x.second, y.first, y.second)
-                    }
-                    path = line.substringAfter(": ").trim()
-                    x = null; y = null
-                    continue
-                }
-                val m = maxRe.find(line) ?: continue
-                val range = Pair(m.groupValues[1].toInt(), m.groupValues[2].toInt())
-                if (line.contains("ABS_MT_POSITION_X")) x = range
-                if (line.contains("ABS_MT_POSITION_Y")) y = range
-            }
-            if (found == null && path != null && x != null && y != null) {
-                found = Device(path, x.first, x.second, y.first, y.second)
+            val found = TouchDevicePicker.pick(text)?.let {
+                Device(it.path, it.minX, it.maxX, it.minY, it.maxY)
             }
             if (found == null) lastErr = "Touchscreen not found"
             device = found
