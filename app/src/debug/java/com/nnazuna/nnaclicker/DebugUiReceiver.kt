@@ -22,7 +22,15 @@ class DebugUiReceiver : BroadcastReceiver() {
                 svc.showPanel()
                 svc.runPillForDebug(rec)
             }
-            "hide" -> svc.stopAll()
+            "hide" -> {
+                svc.stopAll()
+                svc.quickTap.removePicker(false)
+                svc.multiTap.removeMultiPicker(false)
+                svc.setupList.closeSetupList()
+                svc.closeMenu()
+                svc.removeRunPillForDebug()
+                svc.hidePanel()
+            }
         }
     }
 }

@@ -240,6 +240,7 @@ class RecorderService : AccessibilityService() {
 
     /** Show the running pill without playing (debug screenshots only). */
     internal fun runPillForDebug(rec: Recording) = runPill.showRunPill(rec)
+    internal fun removeRunPillForDebug() = runPill.removeRunPill()
 
     @SuppressLint("ClickableViewAccessibility")
     fun showPanel() {
