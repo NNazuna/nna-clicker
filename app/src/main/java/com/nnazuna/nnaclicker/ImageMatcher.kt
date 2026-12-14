@@ -229,7 +229,43 @@ object ImageMatcher {
     }
 
     fun find(f: ScreenFrame, step: ImageStep, dim: Float = 0f, diag: Diag? = null): Match? =
-        find(f, step.tpl, step.tw, step.th, region(step, f), step.threshold, dim, diag)
+        if (step.colorOnly) findColor(f, step, dim, diag)
+        else find(f, step.tpl, step.tw, step.th, region(step, f), step.threshold, dim, diag)
+
+    /** Average color of [n] pixels packed as 0xRRGGBB. */
+    private fun average(get: (Int) -> Int, n: Int): FloatArray {
+        var r = 0f; var g = 0f; var b = 0f
+        for (i in 0 until n) {
+            val c = get(i)
+            r += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255
+        }
+        return if (n == 0) floatArrayOf(0f, 0f, 0f) else floatArrayOf(r / n, g / n, b / n)
+    }
+
+    /**
+     * Color check: the average color of the step's area on screen against the average of its template.
+     * Averaging the whole area keeps it steady on blurred or see-through backgrounds that shift a little.
+     * Similarity is 1 - (largest channel gap / 255); it passes at [ImageStep.threshold] or above.
+     * A different screen size is mapped proportionally.
+     */
+    fun findColor(f: ScreenFrame, step: ImageStep, dim: Float = 0f, diag: Diag? = null): Match? {
+        if (!step.ready) return null
+        val sx = if (step.screenW > 0) f.w.toFloat() / (step.screenW / SCALE) else 1f
+        val sy = if (step.screenH > 0) f.h.toFloat() / (step.screenH / SCALE) else 1f
+        val x0 = (step.x / SCALE * sx).toInt().coerceIn(0, f.w - 1)
+        val y0 = (step.y / SCALE * sy).toInt().coerceIn(0, f.h - 1)
+        val w = (step.tw * sx).toInt().coerceIn(1, f.w - x0)
+        val h = (step.th * sy).toInt().coerceIn(1, f.h - y0)
+        val want = average({ step.tpl[it] }, step.tpl.size)
+        val got = average({ f.rgb[(y0 + it / w) * f.w + x0 + it % w] }, w * h)
+        val gain = if (dim in 0.01f..0.95f) 1f / (1f - dim) else 1f
+        var gap = 0f
+        for (c in 0..2) gap = max(gap, abs(want[c] - min(255f, got[c] * gain)))
+        val score = 1f - gap / 255f
+        diag?.let { it.best = max(it.best, score) }
+        if (score < step.threshold) return null
+        return Match((x0 + w / 2) * SCALE, (y0 + h / 2) * SCALE, score)
+    }
 
     private fun crop(g: G, x0: Int, y0: Int): G {
         val w = g.w - x0
