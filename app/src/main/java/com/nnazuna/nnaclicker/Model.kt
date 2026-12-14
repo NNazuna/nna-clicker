@@ -276,6 +276,23 @@ class Recording(
     /** Playback options for this recording only; null = use the global ones. */
     var settings: PlaySettings? = null
 
+    /**
+     * Recovery rules: when an image step would stop playback, these are checked on the current
+     * screen. The first one found runs (tap it, or just continue), then playback goes to its
+     * [ImageStep.foundGoto] label, or tries the failed step again.
+     */
+    val recovery: MutableList<ImageStep> = mutableListOf()
+
+    /** When nothing recovers, restart the current loop this many times before stopping. */
+    var retries: Int = 0
+        set(v) { field = v.coerceIn(0, MAX_RETRIES) }
+
+    /** Copy the settings that are not passed to the constructor (used when copying a recording). */
+    fun copyExtrasFrom(o: Recording) {
+        settings = o.settings; screenW = o.screenW; screenH = o.screenH
+        recovery.clear(); recovery.addAll(o.recovery); retries = o.retries
+    }
+
     /** Screen size (px) the touches were recorded on; 0 = unknown (older files). */
     var screenW: Int = 0
     var screenH: Int = 0
@@ -297,7 +314,8 @@ class Recording(
                 Stroke(s.points.map { TouchPoint(it.x * sx, it.y * sy, it.t) })
             })
         }.toMutableList(), images, flows)
-        out.dim = dim; out.startAt = startAt; out.settings = settings
+        out.copyExtrasFrom(this)
+        out.dim = dim; out.startAt = startAt
         out.screenW = w; out.screenH = h
         return out
     }
@@ -356,9 +374,13 @@ class Recording(
         })
         if (images.isNotEmpty()) put("images", JSONArray().apply { images.forEach { put(it.toJson()) } })
         if (flows.isNotEmpty()) put("flow", JSONArray().apply { flows.forEach { put(it.toJson()) } })
+        if (recovery.isNotEmpty()) put("recovery", JSONArray().apply { recovery.forEach { put(it.toJson()) } })
+        if (retries > 0) put("retries", retries)
     }
 
     companion object {
+        const val MAX_RETRIES = 100
+
         private fun round1(v: Float): Double = Math.round(v * 10.0) / 10.0
 
         fun fromJson(o: JSONObject): Recording {
@@ -405,6 +427,10 @@ class Recording(
                 it.dim = o.optDouble("dim", 0.0).toFloat()
                 it.startAt = o.optLong("startAt", -1)
                 it.settings = o.optJSONObject("settings")?.let { s -> PlaySettings.fromJson(s) }
+                o.optJSONArray("recovery")?.let { ra ->
+                    for (i in 0 until ra.length()) runCatching { it.recovery.add(ImageStep.fromJson(ra.getJSONObject(i))) }
+                }
+                it.retries = o.optInt("retries", 0)
                 o.optJSONArray("screenSize")?.let { a ->
                     it.screenW = a.optInt(0); it.screenH = a.optInt(1)
                 }

@@ -26,6 +26,8 @@ class Player(
     private val onFinish: (error: String?) -> Unit,
     /** Called when a new step starts (index into the program's steps). */
     private val onStep: (Int) -> Unit = {},
+    /** Called after a recovery rule ran or the loop restarted (see [Program.recover]). */
+    private val onRecover: () -> Unit = {},
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val rnd = java.util.Random()
@@ -148,12 +150,42 @@ class Player(
         }
     }
 
+    /** Image step [i] failed: look for a recovery rule on screen, run it, and continue (or stop). */
+    private fun recover(i: Int, failed: ImageStep) {
+        val failedBest = bestScore
+        val check: (ScreenFrame?) -> Unit = { frame ->
+            var rule: ImageStep? = null
+            var at: ImageMatcher.Match? = null
+            if (frame != null) for (r in program.rules) {
+                val m = ImageMatcher.find(frame, r, rec.dim) ?: continue
+                rule = r; at = m; break
+            }
+            handler.post {
+                if (!running) return@post
+                val next = program.recover(i, rule)
+                if (next == Program.STOP) {
+                    error = Program.notFoundText(i, failed, failedBest)
+                    stop()
+                    return@post
+                }
+                onRecover()
+                val go = { idx = next; handler.postDelayed({ step() }, Program.RECOVER_PAUSE_MS) }
+                val m = at
+                if (rule?.action == ImageStep.ACTION_TAP && m != null) {
+                    GestureRunner.run(svc, RecGesture.tap(m.x.toFloat(), m.y.toFloat()), 1f, handler, { running }) { go() }
+                } else go()
+            }
+        }
+        if (program.rules.isEmpty()) check(null) else A11yCapture.frame(svc, check)
+    }
+
     /** The current step finished; [found] is the image result for image steps. */
     private fun done(found: Boolean) {
         if (!running) return
         val cur = steps[idx]
         val n = program.next(idx, found)
         if (n == Program.STOP) {
+            if (cur is ImageStep && program.canRecover) { recover(idx, cur); return }
             if (cur is ImageStep) error = Program.notFoundText(idx, cur, bestScore)
             stop()
             return

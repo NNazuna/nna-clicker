@@ -834,6 +834,7 @@ class RecorderService : AccessibilityService() {
             onLoop = { n -> playLoopNow = n; status.text = playText() },
             onStep = { i -> playStepNow = i; status.text = playText() },
             onFinish = { err -> finishPlaying(err) },
+            onRecover = { toast("Recovered, continuing") },
         ).also { it.start() }
     }
 

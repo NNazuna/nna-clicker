@@ -30,10 +30,59 @@ class Program(rec: Recording) {
     /** Index to start the first loop at (see [Recording.startAt]). */
     val start: Int = if (rec.startAt < 0) 0 else steps.indexOfFirst { it.at >= rec.startAt }.coerceAtLeast(0)
 
+    /** Recovery rules that have an area (see [Recording.recovery]). */
+    val rules: List<ImageStep> = rec.recovery.filter { it.ready }
+
+    private val retries = rec.retries
+
+    /** Loop restarts left in the current outer loop. */
+    private var retriesLeft = retries
+
+    /** Recoveries in a row with no image step found in between. */
+    private var streak = 0
+
+    /** Totals for this run, for the status text. */
+    var recovered = 0
+        private set
+    var restarts = 0
+        private set
+
+    /** Something can be done when an image step fails: a rule or a restart. */
+    val canRecover: Boolean get() = rules.isNotEmpty() || retries > 0
+
     /** Start of a new outer loop: reset loop counters. */
     fun reset() {
         jumps.fill(0)
         jumped = false
+        retriesLeft = retries
+        streak = 0
+    }
+
+    /**
+     * Image step [i] failed and would stop playback. [rule] is the first recovery rule found on
+     * the screen (null if none). Returns where to continue, or [STOP].
+     * - A rule goes to its label, or tries step [i] again. After [MAX_STREAK] rules in a row with no
+     *   image step found in between, rules are treated as not helping.
+     * - Otherwise the loop restarts from its first step while restarts are left.
+     */
+    fun recover(i: Int, rule: ImageStep?): Int {
+        if (rule != null && streak < MAX_STREAK) {
+            streak++
+            recovered++
+            val idx = rule.foundGoto?.let { labelIndex[it] }
+            jumped = true
+            return idx ?: i
+        }
+        if (retriesLeft > 0 && steps.isNotEmpty()) {
+            retriesLeft--
+            restarts++
+            streak = 0
+            jumps.fill(0)
+            jumped = true
+            return 0
+        }
+        jumped = false
+        return STOP
     }
 
     private fun to(label: String?, fallback: Int): Int {
@@ -50,7 +99,7 @@ class Program(rec: Recording) {
         jumped = false
         return when (val st = steps[i]) {
             is ImageStep -> when {
-                found -> to(st.foundGoto, i + 1)
+                found -> { streak = 0; to(st.foundGoto, i + 1) }
                 st.onTimeout == ImageStep.ON_TIMEOUT_STOP -> STOP
                 st.onTimeout == ImageStep.ON_TIMEOUT_GOTO -> to(st.failGoto, i + 1)
                 else -> i + 1
@@ -79,6 +128,12 @@ class Program(rec: Recording) {
 
     companion object {
         const val STOP = -1
+
+        /** Pause after a recovery, so a closed popup or a new screen can settle. */
+        const val RECOVER_PAUSE_MS = 800L
+
+        /** Recoveries in a row before rules count as not helping. */
+        const val MAX_STREAK = 10
 
         /** Error text when an image step stops playback; [RecorderService] reads the numbers back. */
         fun notFoundText(stepIndex: Int, st: ImageStep, best: Float): String {

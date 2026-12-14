@@ -264,7 +264,16 @@ class InputEngine {
                             }
                         }
                         if (!playing) break
-                        val n = prog.next(i, found)
+                        var n = prog.next(i, found)
+                        if (n == Program.STOP && st is ImageStep && prog.canRecover) {
+                            val failedBest = bestScore
+                            n = recover(prog, i, rec.dim)
+                            if (n == Program.STOP) bestScore = failedBest
+                            else {
+                                sleepFor(Program.RECOVER_PAUSE_MS)
+                                wallEnd = SystemClock.uptimeMillis()
+                            }
+                        }
                         if (n == Program.STOP) {
                             if (st is ImageStep) lastErr = notFoundMessage(i, st, bestScore)
                             playing = false
@@ -319,6 +328,24 @@ class InputEngine {
     }
 
     private fun notFoundMessage(i: Int, st: ImageStep, best: Float) = Program.notFoundText(i, st, best)
+
+    /** Image step [i] failed: run the first recovery rule on screen, or restart the loop. Returns where to go. */
+    private fun recover(prog: Program, i: Int, dim: Float): Int {
+        var rule: ImageStep? = null
+        var at: ImageMatcher.Match? = null
+        if (prog.rules.isNotEmpty()) ShellCapture.grab()?.let { frame ->
+            for (r in prog.rules) {
+                val m = ImageMatcher.find(frame, r, dim) ?: continue
+                rule = r; at = m; break
+            }
+        }
+        val next = prog.recover(i, rule)
+        val m = at
+        if (next != Program.STOP && rule?.action == ImageStep.ACTION_TAP && m != null) {
+            inject(RecGesture.tap(m.x.toFloat(), m.y.toFloat()), 1f)
+        }
+        return next
+    }
 
     /** Press a system button: back, home, or recent apps. */
     private fun key(ref: String) {

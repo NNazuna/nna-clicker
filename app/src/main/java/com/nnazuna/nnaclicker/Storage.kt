@@ -87,14 +87,14 @@ class Storage(context: Context) {
 
     /** How many image steps use each screenshot. */
     fun snapUsage(): Map<String, Int> =
-        list().flatMap { r -> r.images.mapNotNull { it.snap } }.groupingBy { it }.eachCount()
+        list().flatMap { r -> (r.images + r.recovery).mapNotNull { it.snap } }.groupingBy { it }.eachCount()
 
     fun deleteSnap(name: String) {
         File(snapDir, name).delete()
     }
 
     private fun pruneSnaps() {
-        val used = list().flatMap { r -> r.images.mapNotNull { it.snap } }.toSet()
+        val used = list().flatMap { r -> (r.images + r.recovery).mapNotNull { it.snap } }.toSet()
         snaps().drop(12).filter { it.name !in used }.forEach { it.delete() }
     }
 

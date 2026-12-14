@@ -22,6 +22,8 @@ class ImageStepActivity : Activity() {
     companion object {
         const val EXTRA_REC = "rec"
         const val EXTRA_INDEX = "index"
+        /** Edit [Recording.recovery] item [EXTRA_INDEX] instead of an image step. */
+        const val EXTRA_RECOVERY = "recovery"
     }
 
     private lateinit var storage: Storage
@@ -34,6 +36,8 @@ class ImageStepActivity : Activity() {
 
     private lateinit var actionBox: LinearLayout
     private lateinit var compareBox: LinearLayout
+    /** Editing a recovery rule: no wait time or "if not found", and "then" instead of "if found". */
+    private var rule = false
     private lateinit var searchBox: LinearLayout
     private lateinit var failBox: LinearLayout
     private lateinit var foundBox: LinearLayout
@@ -46,7 +50,9 @@ class ImageStepActivity : Activity() {
         k = Kit(this)
         Ui.styleWindow(this, p)
         rec = storage.get(intent.getStringExtra(EXTRA_REC)) ?: run { finish(); return }
-        step = rec.images.getOrNull(intent.getIntExtra(EXTRA_INDEX, -1)) ?: run { finish(); return }
+        rule = intent.getBooleanExtra(EXTRA_RECOVERY, false)
+        val list = if (rule) rec.recovery else rec.images
+        step = list.getOrNull(intent.getIntExtra(EXTRA_INDEX, -1)) ?: run { finish(); return }
         shot = storage.snapFile(step.snap)?.let { BitmapFactory.decodeFile(it.absolutePath) }
         build()
     }
@@ -71,7 +77,7 @@ class ImageStepActivity : Activity() {
             background = k.ripple(null, k.dp(22f).toFloat())
             setOnClickListener { finish() }
         })
-        top.addView(k.text("Image step", 22f, 2).apply { setPadding(k.dp(6f), 0, 0, 0) },
+        top.addView(k.text(if (rule) "Recovery rule" else "Image step", 22f, 2).apply { setPadding(k.dp(6f), 0, 0, 0) },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(k.textButton("Save", p.play) { save() })
         root.addView(top)
@@ -159,12 +165,11 @@ class ImageStepActivity : Activity() {
                 "0 checks the screen once. Use it with \"If found\" and \"If not found\" to choose what runs next.") { v ->
                 v.toLongOrNull()?.let { step.timeoutMs = (it.coerceIn(0, 3600)) * 1000; refresh() }
             }
-        }.let { (row, v) -> timeoutValue = v; g.addView(row) }
-        g.addView(k.divider())
+        }.let { (row, v) -> timeoutValue = v; if (!rule) { g.addView(row); g.addView(k.divider()) } }
         foundBox = segRow(g, "If found")
         g.addView(k.divider())
         failBox = segRow(g, "If not found")
-        g.addView(k.divider())
+        if (rule) (failBox.parent as View).visibility = View.GONE else g.addView(k.divider())
         k.valueRow("Match", "Lower finds more, but may find the wrong thing. For colors on see-through or blurred backgrounds, try 80–88%") {
             Ui.numberDialog(this, p, "Match (%)", (step.threshold * 100).toInt().toString(), false, "50–99, default 82") { v ->
                 v.toIntOrNull()?.let { step.threshold = it.coerceIn(50, 99) / 100f; refresh() }
@@ -214,7 +219,10 @@ class ImageStepActivity : Activity() {
     }
 
     private fun refresh() {
-        fill(actionBox, listOf("Wait for it", "Tap it", "Wait until gone"), step.action) { step.action = it }
+        if (rule) fill(actionBox, listOf("Just continue", "Tap it"), if (step.action == ImageStep.ACTION_TAP) 1 else 0) {
+            step.action = if (it == 1) ImageStep.ACTION_TAP else ImageStep.ACTION_WAIT
+        }
+        else fill(actionBox, listOf("Wait for it", "Tap it", "Wait until gone"), step.action) { step.action = it }
         fill(compareBox, listOf("Image", "Color only"), if (step.colorOnly) 1 else 0) { i ->
             val color = i == 1
             if (color != step.colorOnly) {
@@ -226,9 +234,9 @@ class ImageStepActivity : Activity() {
         if (step.colorOnly) fill(searchBox, listOf("This spot"), 0) { }
         else fill(searchBox, listOf("Near this spot", "Anywhere"), if (step.anywhere) 1 else 0) { step.anywhere = it == 1 }
         val gone = step.action == ImageStep.ACTION_GONE
-        rowLabel(foundBox).text = L.t(if (gone) "If gone" else "If found")
+        rowLabel(foundBox).text = L.t(if (rule) "Then" else if (gone) "If gone" else "If found")
         rowLabel(failBox).text = L.t(if (gone) "If still there" else "If not found")
-        fill(foundBox, listOf("Next step", gotoText(step.foundGoto)), if (step.foundGoto != null) 1 else 0) { i ->
+        fill(foundBox, listOf(if (rule) "Retry the step" else "Next step", gotoText(step.foundGoto)), if (step.foundGoto != null) 1 else 0) { i ->
             if (i == 0) step.foundGoto = null
             else FlowUi.pickLabel(this, p, rec, step.foundGoto, "Then go to") { step.foundGoto = it; refresh() }
         }
@@ -293,7 +301,7 @@ class ImageStepActivity : Activity() {
     private fun save() {
         buildStep(apply = true) ?: return
         storage.save(rec)
-        LToast.makeText(this, "Image step saved", Toast.LENGTH_SHORT).show()
+        LToast.makeText(this, if (rule) "Rule saved" else "Image step saved", Toast.LENGTH_SHORT).show()
         finish()
     }
 

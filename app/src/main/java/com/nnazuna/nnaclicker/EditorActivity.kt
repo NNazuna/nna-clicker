@@ -29,6 +29,7 @@ class EditorActivity : Activity() {
     private val p get() = k.p
     private lateinit var listBox: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var recoveryButton: TextView
     private var steps: List<Step> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,10 +77,20 @@ class EditorActivity : Activity() {
         actions.addView(k.textButton("Set all delays", p.play) { setAllGaps() }.apply {
             setPadding(k.dp(12f), k.dp(10f), k.dp(12f), k.dp(10f))
         })
+        recoveryButton = k.textButton("Recovery", p.play) {
+            startActivity(Intent(this, RecoveryActivity::class.java).putExtra(RecoveryActivity.EXTRA_ID, rec.id))
+        }.apply {
+            setPadding(k.dp(12f), k.dp(10f), k.dp(12f), k.dp(10f))
+        }
+        actions.addView(recoveryButton)
         actions.addView(k.textButton("Help", p.play) { showHelp() }.apply {
             setPadding(k.dp(12f), k.dp(10f), k.dp(12f), k.dp(10f))
         })
-        root.addView(actions)
+        // Scrolls sideways on narrow screens instead of cutting off the last button.
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(actions)
+        })
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -102,6 +113,7 @@ class EditorActivity : Activity() {
         // Reload: the image step screen saves the recording on its own.
         rec = storage.get(intent.getStringExtra(EXTRA_ID)) ?: run { finish(); return }
         (window.decorView.findViewWithTag<TextView>("title"))?.text = rec.name
+        recoveryButton.text = L.t(if (rec.recovery.isNotEmpty() || rec.retries > 0) "Recovery · on" else "Recovery")
         render()
     }
 
@@ -507,7 +519,8 @@ class EditorActivity : Activity() {
             is FlowStep -> {
                 if (s.kind == FlowStep.LABEL) {
                     val users = rec.flows.count { it.kind == FlowStep.GOTO && it.ref == s.ref } +
-                        rec.images.count { it.foundGoto == s.ref || it.failGoto == s.ref }
+                        rec.images.count { it.foundGoto == s.ref || it.failGoto == s.ref } +
+                        rec.recovery.count { it.foundGoto == s.ref }
                     if (users > 0) {
                         TBuilder(this, Ui.dialogTheme(p))
                             .setTitle("Delete ${s.name}?")
@@ -526,6 +539,8 @@ class EditorActivity : Activity() {
 
     private fun deleteLabel(s: FlowStep) {
         rec.flows.remove(s)
+        // Recovery rules that went there retry the failed step instead.
+        rec.recovery.forEach { if (it.foundGoto == s.ref) it.foundGoto = null }
         for (img in rec.images) {
             if (img.foundGoto == s.ref) img.foundGoto = null
             if (img.failGoto == s.ref) {
