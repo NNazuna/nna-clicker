@@ -30,9 +30,15 @@ cat > /tmp/settings.xml <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map><boolean name="setup_seen" value="true" /><boolean name="tutorial_seen" value="true" /><string name="selected">rec1</string></map>
 XML
-for f in rec1.json rec2.json log.json settings.xml; do adb push /tmp/$f /data/local/tmp/$f >/dev/null; done
+cat > /tmp/setup1.json <<JSON
+{"id":"s1","name":"Setup 1","every":800,"hold":60,"created":$NOW,"points":[{"x":300,"y":900},{"x":780,"y":1300,"delay":400},{"x":540,"y":1800}]}
+JSON
+cat > /tmp/setup2.json <<JSON
+{"id":"s2","name":"Boss fight","every":1500,"hold":120,"created":$((NOW+1)),"points":[{"x":540,"y":1500}]}
+JSON
+for f in rec1.json rec2.json log.json settings.xml setup1.json setup2.json; do adb push /tmp/$f /data/local/tmp/$f >/dev/null; done
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; adb shell am force-stop $PKG
-adb shell run-as $PKG sh -c "'mkdir -p files/recordings files/snaps files/runlog shared_prefs && cp /data/local/tmp/rec1.json /data/local/tmp/rec2.json files/recordings/ && cp /data/local/tmp/shot.png files/snaps/snap-1.png && cp /data/local/tmp/shot.png files/runlog/fail-1.png && cp /data/local/tmp/log.json files/runlog/log.json && cp /data/local/tmp/settings.xml shared_prefs/settings.xml'"
+adb shell run-as $PKG sh -c "'mkdir -p files/recordings files/snaps files/runlog shared_prefs && cp /data/local/tmp/rec1.json /data/local/tmp/rec2.json files/recordings/ && cp /data/local/tmp/shot.png files/snaps/snap-1.png && cp /data/local/tmp/shot.png files/runlog/fail-1.png && cp /data/local/tmp/log.json files/runlog/log.json && cp /data/local/tmp/settings.xml shared_prefs/settings.xml && mkdir -p files/multi && cp /data/local/tmp/setup1.json /data/local/tmp/setup2.json files/multi/'"
 
 shot() { # name, then am start args
   local name=$1; shift
@@ -56,6 +62,25 @@ for THEME in dark light; do
   shot 8-setup -n $PKG/.SetupActivity
 done
 adb shell cmd uimode night no
+
+# Floating panel and overlays: turn on the accessibility service, then open each overlay on the home screen.
+adb shell settings put secure enabled_accessibility_services $PKG/$PKG.RecorderService
+adb shell settings put secure accessibility_enabled 1
+sleep 4
+overlay() { # name, what
+  adb shell am broadcast -p $PKG -a $PKG.DEBUG_UI --es show hide >/dev/null
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1.5
+  adb shell am broadcast -p $PKG -a $PKG.DEBUG_UI --es show "$2" >/dev/null
+  sleep 2
+  adb exec-out screencap -p > "shots/overlay-$1.png"
+}
+overlay 1-panel panel
+overlay 2-menu menu
+overlay 3-setups setups
+overlay 4-quick quick
+overlay 5-multi multi
+overlay 6-pill pill
 
 for f in shots/*.png; do
   ffmpeg -loglevel error -y -i "$f" -vf scale=iw/2:-2 -q:v 4 "${f%.png}.jpg" && rm "$f"

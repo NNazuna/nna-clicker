@@ -238,6 +238,9 @@ class RecorderService : AccessibilityService() {
     /** Entry point from the main screen: open the saved setup list. */
     fun showSavedSetups() = setupList.showSetupList()
 
+    /** Show the running pill without playing (debug screenshots only). */
+    internal fun runPillForDebug(rec: Recording) = runPill.showRunPill(rec)
+
     @SuppressLint("ClickableViewAccessibility")
     fun showPanel() {
         if (panel != null) return
@@ -482,7 +485,7 @@ class RecorderService : AccessibilityService() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun openMenu() {
+    internal fun openMenu() {
         val anchor = panel ?: return
         val anchorParams = panelParams ?: return
         val recs = storage.list()
