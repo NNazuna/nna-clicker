@@ -3,6 +3,11 @@
 All notable changes to NNA Clicker are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Recordings remember the screen size they were made on. When an exported recording is imported on a phone with a different resolution, tap and swipe positions are scaled to fit.
+
 ## [2.3.1] - 2026-11-24
 
 ### Changed

@@ -268,6 +268,32 @@ class Recording(
     /** Playback options for this recording only; null = use the global ones. */
     var settings: PlaySettings? = null
 
+    /** Screen size (px) the touches were recorded on; 0 = unknown (older files). */
+    var screenW: Int = 0
+    var screenH: Int = 0
+
+    /**
+     * Copy with touch positions scaled from the recorded screen to a [w]x[h] screen, so a recording
+     * exported from another phone lands on the same spots. Unchanged when the size is unknown or equal.
+     * When the orientation differs, the recorded size is swapped first (portrait vs landscape).
+     */
+    fun scaledTo(w: Int, h: Int): Recording {
+        if (screenW <= 0 || screenH <= 0 || w <= 0 || h <= 0) return this
+        var rw = screenW; var rh = screenH
+        if ((rw > rh) != (w > h) && rw != rh && w != h) { val t = rw; rw = rh; rh = t }
+        if (rw == w && rh == h) return this
+        val sx = w.toFloat() / rw
+        val sy = h.toFloat() / rh
+        val out = Recording(id, name, created, gestures.map { g ->
+            RecGesture(g.at, g.strokes.map { s ->
+                Stroke(s.points.map { TouchPoint(it.x * sx, it.y * sy, it.t) })
+            })
+        }.toMutableList(), images, flows)
+        out.dim = dim; out.startAt = startAt; out.settings = settings
+        out.screenW = w; out.screenH = h
+        return out
+    }
+
     /** Semua langkah urut waktu; pada waktu yang sama: label, langkah gambar/alur, lalu gerakan. */
     fun steps(): List<Step> =
         (flows + images + gestures).sortedWith(compareBy<Step>({ it.at }, {
@@ -300,6 +326,7 @@ class Recording(
         if (dim > 0f) put("dim", dim.toDouble())
         if (startAt >= 0) put("startAt", startAt)
         settings?.let { put("settings", it.toJson()) }
+        if (screenW > 0 && screenH > 0) put("screenSize", JSONArray().put(screenW).put(screenH))
         put("gestures", JSONArray().apply {
             for (g in gestures) {
                 put(JSONObject().apply {
@@ -370,6 +397,9 @@ class Recording(
                 it.dim = o.optDouble("dim", 0.0).toFloat()
                 it.startAt = o.optLong("startAt", -1)
                 it.settings = o.optJSONObject("settings")?.let { s -> PlaySettings.fromJson(s) }
+                o.optJSONArray("screenSize")?.let { a ->
+                    it.screenW = a.optInt(0); it.screenH = a.optInt(1)
+                }
             }
         }
     }
