@@ -58,9 +58,10 @@ done
 adb shell cmd uimode night no
 
 for f in shots/*.png; do
-  convert "$f" -resize 50% -quality 82 "${f%.png}.jpg" && rm "$f"
+  ffmpeg -loglevel error -y -i "$f" -vf scale=iw/2:-2 -q:v 4 "${f%.png}.jpg" && rm "$f"
 done
-for f in shots/*.jpg; do
+for f in shots/*.jpg shots/*.png; do
+  [ -e "$f" ] || continue
   echo "@@SHOT-BEGIN $(basename "$f")"
   base64 -w 0 "$f"; echo
   echo "@@SHOT-END"
