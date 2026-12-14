@@ -1,9 +1,11 @@
 name: UI screenshots
 
-# Manual: builds a debug APK, runs it on an emulator, and captures the main screens
+# Manual, or on design/* branches: builds a debug APK, runs it on an emulator, and captures the main screens
 # (dark and light) so UI changes can be checked without a phone.
 on:
   workflow_dispatch:
+  push:
+    branches: ["design/**"]
 
 jobs:
   shots:
