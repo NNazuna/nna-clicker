@@ -676,6 +676,7 @@ class MainActivity : Activity() {
     private fun duplicate(r: Recording) {
         val c = Recording.fromJson(r.toJson())
         val copy = Recording(UUID.randomUUID().toString(), "${r.name} (copy)", System.currentTimeMillis(), c.gestures, c.images, c.flows)
+        copy.settings = c.settings; copy.screenW = c.screenW; copy.screenH = c.screenH
         storage.save(copy)
         storage.selectedId = copy.id
         renderList()
@@ -737,6 +738,7 @@ class MainActivity : Activity() {
                     val r = Recording.fromJson(JSONObject(text))
                     if (r.steps().isEmpty()) { toast("No actions in this file"); return }
                     val copy = Recording(UUID.randomUUID().toString(), r.name, System.currentTimeMillis(), r.gestures, r.images, r.flows)
+                    copy.settings = r.settings; copy.screenW = r.screenW; copy.screenH = r.screenH
                     storage.save(copy)
                     storage.selectedId = copy.id
                     toast("Imported: ${copy.name}")

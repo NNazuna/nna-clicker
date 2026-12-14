@@ -725,6 +725,7 @@ class RecorderService : AccessibilityService() {
         }
         val name = L.t("Recording {}", SimpleDateFormat("MMM d, HH:mm:ss", Locale.US).format(Date()))
         val rec = Recording(UUID.randomUUID().toString(), name, System.currentTimeMillis(), gestures, images)
+        screenSize().let { rec.screenW = it.x; rec.screenH = it.y }
         storage.save(rec)
         storage.selectedId = rec.id
         toast(if (images.isEmpty()) "Saved: $name" else "Saved: $name. Open the editor to choose the image areas.")
@@ -749,7 +750,8 @@ class RecorderService : AccessibilityService() {
 
     private fun startPlaying(fromAt: Long = -1, minDelayMs: Long = 0) {
         multiTap.removeMultiGhost()
-        val rec = storage.selected()
+        // Recordings from another phone are scaled to this screen (touch steps only).
+        val rec = storage.selected()?.let { r -> screenSize().let { r.scaledTo(it.x, it.y) } }
         if (rec == null || Program(rec).isEmpty) {
             toast("No recording selected")
             return
