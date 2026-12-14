@@ -1,3 +1,4 @@
+- New: recovery rules for popups and lost connections, and loop restarts before stopping
 - New: color check for image steps (Compare: Color only)
 - New: start and stop playback from Tasker or MacroDroid (off by default)
 - New: recordings adapt to other screen resolutions when imported

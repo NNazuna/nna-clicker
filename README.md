@@ -58,6 +58,7 @@ The app falls back to the Standard engine automatically if Shizuku is unavailabl
 - Labels and **Go to** steps for loops inside a recording, every time or a set number of times
 - If / else with images: go to a label, continue, skip, or stop when an image is found or not found
 - **Check once** image steps that branch without waiting
+- **Recovery**: rules for popups, lost connections, or an unexpected screen. When an image step would stop playback, the first rule found on screen runs (tap it, or go to a label), and the loop can restart a set number of times before giving up
 - Random waits and a **Stop playback** step
 - **Back / Home / Recent apps** and **Open app** steps
 - **Play from here** to test a recording from any step
