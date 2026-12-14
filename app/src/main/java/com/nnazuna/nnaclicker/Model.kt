@@ -83,13 +83,19 @@ class ImageStep(
     var foundGoto: String? = null,
     /** Label id to jump to when not found, used when [onTimeout] is [ON_TIMEOUT_GOTO]. */
     var failGoto: String? = null,
+    /** Compare only the average color of the area at its spot (no shape search). */
+    var colorOnly: Boolean = false,
 ) : Step {
     override val duration: Long get() = 0
 
     val ready: Boolean get() = tw > 0 && th > 0 && tpl.size == tw * th
 
     val title: String
-        get() = when (action) {
+        get() = if (colorOnly) when (action) {
+            ACTION_TAP -> "Tap color"
+            ACTION_GONE -> "Wait until color changes"
+            else -> "Wait for color"
+        } else when (action) {
             ACTION_TAP -> "Tap image"
             ACTION_GONE -> "Wait until image is gone"
             else -> "Wait for image"
@@ -97,7 +103,7 @@ class ImageStep(
 
     fun copy(newAt: Long = at) = ImageStep(
         newAt, snap, x, y, w, h, screenW, screenH, tw, th, tpl.copyOf(),
-        action, anywhere, timeoutMs, onTimeout, threshold, foundGoto, failGoto,
+        action, anywhere, timeoutMs, onTimeout, threshold, foundGoto, failGoto, colorOnly,
     )
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -116,6 +122,7 @@ class ImageStep(
         put("timeout", timeoutMs); put("onTimeout", onTimeout); put("threshold", threshold.toDouble())
         foundGoto?.let { put("foundGoto", it) }
         failGoto?.let { put("failGoto", it) }
+        if (colorOnly) put("colorOnly", true)
     }
 
     companion object {
@@ -147,6 +154,7 @@ class ImageStep(
                 threshold = o.optDouble("threshold", 0.82).toFloat(),
                 foundGoto = o.optString("foundGoto", "").ifEmpty { null },
                 failGoto = o.optString("failGoto", "").ifEmpty { null },
+                colorOnly = o.optBoolean("colorOnly", false),
             )
         }
     }

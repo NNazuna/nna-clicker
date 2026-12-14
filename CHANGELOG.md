@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Recordings remember the screen size they were made on. When an exported recording is imported on a phone with a different resolution, tap and swipe positions are scaled to fit.
 
+## [Unreleased]
+
+### Added
+- Color check: an image step can compare only the average color of its area ("Compare: Color only"). Use it to wait for, tap, or branch on a color, for example a health bar or a button that lights up. The average over the area keeps it steady on blurred or see-through backgrounds.
+
 ## [2.3.1] - 2026-11-24
 
 ### Changed

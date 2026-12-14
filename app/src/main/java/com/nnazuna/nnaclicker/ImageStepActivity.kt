@@ -33,6 +33,7 @@ class ImageStepActivity : Activity() {
     private var crop: CropView? = null
 
     private lateinit var actionBox: LinearLayout
+    private lateinit var compareBox: LinearLayout
     private lateinit var searchBox: LinearLayout
     private lateinit var failBox: LinearLayout
     private lateinit var foundBox: LinearLayout
@@ -147,6 +148,8 @@ class ImageStepActivity : Activity() {
         // ---- Options ----
         root.addView(k.sectionHeader("When playing"))
         val g = k.group()
+        compareBox = segRow(g, "Compare")
+        g.addView(k.divider())
         actionBox = segRow(g, "Action")
         g.addView(k.divider())
         searchBox = segRow(g, "Search")
@@ -162,7 +165,7 @@ class ImageStepActivity : Activity() {
         g.addView(k.divider())
         failBox = segRow(g, "If not found")
         g.addView(k.divider())
-        k.valueRow("Match", "Lower finds more, but may find the wrong thing") {
+        k.valueRow("Match", "Lower finds more, but may find the wrong thing. For colors on see-through or blurred backgrounds, try 80–88%") {
             Ui.numberDialog(this, p, "Match (%)", (step.threshold * 100).toInt().toString(), false, "50–99, default 82") { v ->
                 v.toIntOrNull()?.let { step.threshold = it.coerceIn(50, 99) / 100f; refresh() }
             }
@@ -212,7 +215,16 @@ class ImageStepActivity : Activity() {
 
     private fun refresh() {
         fill(actionBox, listOf("Wait for it", "Tap it", "Wait until gone"), step.action) { step.action = it }
-        fill(searchBox, listOf("Near this spot", "Anywhere"), if (step.anywhere) 1 else 0) { step.anywhere = it == 1 }
+        fill(compareBox, listOf("Image", "Color only"), if (step.colorOnly) 1 else 0) { i ->
+            val color = i == 1
+            if (color != step.colorOnly) {
+                step.colorOnly = color
+                // Colors on see-through or blurred backgrounds drift, so start a bit more forgiving.
+                step.threshold = if (color) 0.88f else 0.82f
+            }
+        }
+        if (step.colorOnly) fill(searchBox, listOf("This spot"), 0) { }
+        else fill(searchBox, listOf("Near this spot", "Anywhere"), if (step.anywhere) 1 else 0) { step.anywhere = it == 1 }
         val gone = step.action == ImageStep.ACTION_GONE
         rowLabel(foundBox).text = L.t(if (gone) "If gone" else "If found")
         rowLabel(failBox).text = L.t(if (gone) "If still there" else "If not found")
