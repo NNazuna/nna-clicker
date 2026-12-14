@@ -526,11 +526,18 @@ class RecorderService : AccessibilityService() {
         if (recs.isEmpty()) list.addView(row("No recordings yet", 0x99FFFFFF.toInt(), false, null))
         for (r in recs) {
             val on = r.id == selected
-            list.addView(row((if (on) "✓  " else "     ") + r.name, if (on) COLOR_PLAY else 0xFFF1F4F2.toInt(), on) {
+            list.addView(row(r.name, if (on) COLOR_PLAY else 0xFFF1F4F2.toInt(), on) {
                 storage.selectedId = r.id
                 closeMenu()
                 toast("Selected: ${r.name}")
                 onChanged?.invoke()
+            }.apply {
+                // A drawn check mark for the selected one; others keep the same indent.
+                val mark = if (on) IconDrawable(Icon.CHECK, COLOR_PLAY, dp(18f)) else null
+                mark?.setBounds(0, 0, dp(18f), dp(18f))
+                setCompoundDrawables(mark ?: android.graphics.drawable.ColorDrawable(0).apply { setBounds(0, 0, dp(18f), dp(18f)) }, null, null, null)
+                compoundDrawablePadding = dp(10f)
+                contentDescription = if (on) L.t("{}, selected", r.name) else r.name
             })
         }
         val scroll = android.widget.ScrollView(this).apply { addView(list) }
@@ -541,9 +548,9 @@ class RecorderService : AccessibilityService() {
         ))
         box.addView(View(this).apply { setBackgroundColor(0x33FFFFFF) },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1f)).apply { setMargins(dp(8f), dp(4f), dp(8f), dp(4f)) })
-        box.addView(row("Saved setups", COLOR_PLAY, true) { closeMenu(); setupList.showSetupList() })
-        box.addView(row("Multi tap here", COLOR_PLAY, true) { closeMenu(); multiTap.startMultiTap() })
-        box.addView(row("Auto tap here", COLOR_PLAY, true) { closeMenu(); quickTap.startQuickTap() })
+        box.addView(row("Saved setups", 0xFFF1F4F2.toInt(), false) { closeMenu(); setupList.showSetupList() })
+        box.addView(row("Multi tap here", 0xFFF1F4F2.toInt(), false) { closeMenu(); multiTap.startMultiTap() })
+        box.addView(row("Auto tap here", 0xFFF1F4F2.toInt(), false) { closeMenu(); quickTap.startQuickTap() })
         box.addView(row("Open NNA Clicker", 0xFFF1F4F2.toInt(), false) { closeMenu(); openApp() })
         box.addView(row("Shrink panel", 0xFFF1F4F2.toInt(), false) { setMinimized(true) })
 
@@ -560,7 +567,9 @@ class RecorderService : AccessibilityService() {
             View.MeasureSpec.makeMeasureSpec(size.y, View.MeasureSpec.AT_MOST),
         )
         params.x = anchorParams.x.coerceIn(0, maxOf(0, size.x - w))
-        val below = anchorParams.y + anchor.height + dp(6f)
+        // Before its first layout the panel reports height 0; fall back to its button height.
+        val anchorH = if (anchor.height > 0) anchor.height else dp(52f)
+        val below = anchorParams.y + anchorH + dp(6f)
         params.y = if (below + box.measuredHeight <= size.y) below
         else maxOf(0, anchorParams.y - box.measuredHeight - dp(6f))
         box.setOnTouchListener { _, e ->

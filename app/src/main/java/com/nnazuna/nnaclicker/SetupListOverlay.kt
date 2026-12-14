@@ -151,14 +151,15 @@ internal class SetupListOverlay(svc: RecorderService) : ServiceOverlay(svc) {
                 val badge = LinearLayout(svc).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
+                    // Tonal, so the play button stays the one solid accent in the row.
+                    val accent = if (danger) COLOR_REC else COLOR_PLAY
                     background = GradientDrawable().apply {
                         cornerRadius = dp(10f).toFloat()
-                        setColor(if (danger) COLOR_REC else COLOR_PLAY)
+                        setColor((accent and 0x00FFFFFF) or 0x2E000000)
                     }
-                    addView(text("${s.points.size}", 17f, OverlayPalette.ON_ACCENT, 3).apply { gravity = Gravity.CENTER })
-                    addView(text(if (s.points.size == 1) "TAP" else "TAPS", 8f, 0xB30E1412.toInt(), 2).apply {
+                    addView(text("${s.points.size}", 18f, accent, 3).apply { gravity = Gravity.CENTER })
+                    addView(text(if (s.points.size == 1) "tap" else "taps", 11f, accent, 1).apply {
                         gravity = Gravity.CENTER
-                        letterSpacing = 0.1f
                     })
                 }
                 card.addView(badge, LinearLayout.LayoutParams(dp(44f), dp(44f)).apply { rightMargin = dp(12f) })
@@ -218,7 +219,7 @@ internal class SetupListOverlay(svc: RecorderService) : ServiceOverlay(svc) {
                     }
                     else -> {
                         info.addView(text(s.name, 15f, ink, 2))
-                        info.addView(text("Every ${FlowUi.sec(s.everyMs)} · hold ${s.holdMs} ms", 12f, muted, 0)
+                        info.addView(text("${FlowUi.sec(s.everyMs)} · ${s.holdMs} ms hold", 12f, muted, 0)
                             .apply { setPadding(0, dp(2f), 0, 0) })
                         card.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                         card.addView(iconButton(Icon.EDIT, "Rename ${s.name}", muted, 0x00000000) {
