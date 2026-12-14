@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -94,8 +95,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(View(this).apply { background = k.rounded(p.play, 0f) },
-            LinearLayout.LayoutParams(k.dp(10f), k.dp(10f)).apply { rightMargin = k.dp(12f) })
         titleRow.addView(k.text("NNA Clicker", 34f, 3, headerInk), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(k.text("v${BuildConfig.VERSION_NAME}", 13f, 1, headerInk).apply { alpha = 0.7f })
         header.addView(titleRow)
@@ -139,7 +138,7 @@ class MainActivity : Activity() {
         status.addView(shzDiag)
         root.addView(status)
 
-        panelButton = k.pillButton("Show panel", p.ink) {
+        panelButton = k.pillButton("Show panel", p.play) {
             val s = RecorderService.instance ?: run {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return@pillButton
             }
@@ -420,11 +419,10 @@ class MainActivity : Activity() {
             addView(k.icon(icon, p.play, 21f).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             })
-            addView(k.text(label.uppercase(java.util.Locale.US), 10f, 2, p.muted).apply {
+            addView(k.text(label, 13f, 1, p.ink).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
-                letterSpacing = 0.08f
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 setPadding(0, k.dp(6f), 0, 0)
             })
@@ -504,7 +502,10 @@ class MainActivity : Activity() {
             svc.isPanelShown -> "Hide panel"
             else -> "Show panel"
         })
-        panelButton.background = k.ripple(k.rounded(if (svc?.isPanelShown == true) p.muted else p.ink, 0f), 0f)
+        // Accent fill when something must be done or the panel is hidden; quiet outline once it's showing.
+        val shown = svc?.isPanelShown == true
+        panelButton.background = k.ripple(if (shown) k.rounded(0, 0f, p.line) else k.rounded(p.play, 0f), 0f)
+        panelButton.setTextColor(if (shown) p.ink else p.onAccent)
 
         // Shizuku
         suppressSwitch = true
@@ -601,7 +602,8 @@ class MainActivity : Activity() {
             append(storage.selectedId).append('|')
             recs.forEach {
                 append(it.id).append(it.name).append(it.steps().size).append(it.length)
-                append(it.images.size).append(it.flows.size).append(it.settings != null).append('|')
+                append(it.images.size).append(it.flows.size).append(it.settings != null)
+                append(it.recovery.size).append(it.retries).append('|')
             }
         }
         if (key == listKey && listGroup.childCount > 0) return
@@ -629,21 +631,23 @@ class MainActivity : Activity() {
                 setOnClickListener { storage.selectedId = r.id; refreshSettings(); renderList() }
                 setOnLongClickListener { menu(it, r); true }
             }
-            // Penanda rekaman terpilih: garis merah di kiri.
-            row.addView(View(this).apply {
-                setBackgroundColor(if (isSel) p.rec else 0)
-            }, LinearLayout.LayoutParams(k.dp(3f), k.dp(40f)).apply { rightMargin = k.dp(13f) })
+            // Selected recording: a filled radio mark, the same idea as choosing one item in a list.
+            row.contentDescription = if (isSel) L.t("{}, selected", r.name) else r.name
+            row.addView(radioMark(isSel), LinearLayout.LayoutParams(k.dp(48f), k.dp(48f)))
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, k.dp(11f), 0, k.dp(11f))
             }
-            col.addView(k.text(r.name, 16f, if (isSel) 2 else 1))
-            val loops = r.flows.any { it.kind == FlowStep.GOTO }
-            col.addView(k.text(
-                "${r.steps().size} steps" + (if (r.images.isNotEmpty()) " · ${r.images.size} image" else "") +
-                    (if (loops) " · repeats" else "") + (if (r.settings != null) " · own settings" else "") + "  ·  ${Ui.fmtSec(r.length)}  ·  ${fmt.format(Date(r.created))}",
-                13f, 0, p.muted,
-            ).apply { setPadding(0, k.dp(3f), 0, 0); fontFeatureSettings = "tnum" })
+            col.addView(k.text(r.name, 16f, if (isSel) 2 else 1).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            col.addView(k.text(recordingMeta(r), 13f, 0, p.muted).apply {
+                setPadding(0, k.dp(3f), 0, 0); fontFeatureSettings = "tnum"
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            col.addView(k.text(fmt.format(Date(r.created)), 12.5f, 0, p.muted).apply {
+                setPadding(0, k.dp(2f), 0, 0); fontFeatureSettings = "tnum"
+            })
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(k.textButton("Edit", p.play) { openEditor(r) }.apply {
                 setPadding(k.dp(12f), k.dp(12f), k.dp(4f), k.dp(12f))
@@ -656,6 +660,36 @@ class MainActivity : Activity() {
             listGroup.addView(row)
             if (i < recs.size - 1) listGroup.addView(k.divider(16f))
         }
+    }
+
+    /** "6 steps · 1 image · repeats · 3.0 s", with singular and plural forms. */
+    private fun recordingMeta(r: Recording): String {
+        fun count(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+        val parts = mutableListOf(count(r.steps().size, "step", "steps"))
+        if (r.images.isNotEmpty()) parts += count(r.images.size, "image", "images")
+        if (r.flows.any { it.kind == FlowStep.GOTO }) parts += "repeats"
+        if (r.settings != null) parts += "own settings"
+        if (r.recovery.isNotEmpty() || r.retries > 0) parts += "recovery"
+        parts += Ui.fmtSec(r.length)
+        return parts.joinToString("  ·  ")
+    }
+
+    /** Radio-style mark: a ring, filled in the accent color when [on]. */
+    private fun radioMark(on: Boolean): View = FrameLayout(this).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(View(this@MainActivity).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setStroke(k.dp(2f), if (on) p.play else p.line)
+                setColor(0)
+            }
+        }, FrameLayout.LayoutParams(k.dp(20f), k.dp(20f), Gravity.CENTER))
+        if (on) addView(View(this@MainActivity).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(p.play)
+            }
+        }, FrameLayout.LayoutParams(k.dp(10f), k.dp(10f), Gravity.CENTER))
     }
 
     private fun menu(anchor: View, r: Recording) {

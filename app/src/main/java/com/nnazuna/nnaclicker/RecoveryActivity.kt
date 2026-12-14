@@ -68,7 +68,7 @@ class RecoveryActivity : Activity() {
         ).apply { setPadding(k.dp(8f), k.dp(4f), k.dp(8f), k.dp(12f)) })
 
         root.addView(k.sectionHeader("If one of these is on screen"))
-        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listBox = k.group()
         root.addView(listBox)
         root.addView(k.pillButton("+  Add rule", p.play) { addRule() }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -98,13 +98,12 @@ class RecoveryActivity : Activity() {
                 "No rules yet. Take a screenshot of the popup or screen that interrupts playback " +
                     "with the camera button on the floating panel, then add a rule from it.",
                 14.5f, 0, p.muted,
-            ).apply { setPadding(k.dp(8f), k.dp(4f), k.dp(8f), k.dp(4f)) })
+            ).apply { setPadding(k.dp(16f), k.dp(16f), k.dp(16f), k.dp(16f)) })
             return
         }
         rec.recovery.forEachIndexed { i, s ->
-            listBox.addView(ruleView(i, s), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = k.dp(8f) })
+            if (i > 0) listBox.addView(k.divider(80f))
+            listBox.addView(ruleView(i, s))
         }
     }
 
@@ -112,8 +111,9 @@ class RecoveryActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = k.ripple(k.rounded(p.surface, 14f, if (s.ready) null else p.warn), k.dp(14f).toFloat())
-            setPadding(k.dp(12f), k.dp(10f), k.dp(4f), k.dp(10f))
+            background = k.ripple(null)
+            minimumHeight = k.dp(64f)
+            setPadding(k.dp(16f), k.dp(10f), k.dp(4f), k.dp(10f))
             setOnClickListener { openRule(i) }
         }
         val thumb = templateBitmap(s)

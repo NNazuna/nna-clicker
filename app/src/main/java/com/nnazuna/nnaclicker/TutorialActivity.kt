@@ -21,18 +21,18 @@ class TutorialActivity : Activity() {
     private val pages = listOf(
         Page(Icon.PLAY, "Welcome to NNA Clicker",
             "NNA Clicker repeats what you do on the screen: taps, swipes, and more. This short guide shows the basics in about a minute."),
-        Page(Icon.RECORD, "1. Record",
+        Page(Icon.RECORD, "Record",
             "Tap Show panel, then open your game. Press the red button on the floating panel, do your taps and swipes, then press stop. The recording is saved and selected."),
-        Page(Icon.PAUSE, "2. Play, pause, stop",
+        Page(Icon.PAUSE, "Play, pause, stop",
             "Press play on the panel. Use pause to take a break and continue from the same step. Press stop, or Volume Down, to end at any time. Set Repeat and Speed under Playback on the main screen."),
-        Page(Icon.LIST, "3. Edit",
+        Page(Icon.LIST, "Edit",
             "Tap Edit on a recording to change delays, move or delete steps, and add new ones with Add step. Use Play from here in a step's ⋮ menu to test one part."),
-        Page(Icon.CAMERA, "4. Image steps",
+        Page(Icon.CAMERA, "Image steps",
             "Press the camera button while recording to add an image step. In the editor, draw a box around a button or icon. Playback can then wait for it, tap it wherever it is, or wait until it's gone."),
-        Page(Icon.JUMP, "5. Repeat and choose",
+        Page(Icon.JUMP, "Repeat and choose",
             "Open ⋮ on a step and choose Repeat steps… to run a part several times. Image steps can choose what runs next when something is found or not, for example: tap Retry when you lose."),
-        Page(Icon.IMAGE, "6. When something goes wrong",
-            "If an image isn't found, playback stops and the screen is saved in Run log. Open it to see what was on screen and fix the step with one tap."),
+        Page(Icon.IMAGE, "When something goes wrong",
+            "If an image isn't found, open Recovery in the editor to handle popups and retries. When playback still stops, the screen is saved in Run log: fix the step, or tap Teach so the same screen is handled next time."),
         Page(Icon.TAP, "Ready",
             "No time to record? Use Auto clicker on the main screen to repeat a tap. You can open this guide again from Tutorial on the main screen."),
     )
@@ -43,7 +43,7 @@ class TutorialActivity : Activity() {
     private lateinit var iconBox: FrameLayout
     private lateinit var title: TextView
     private lateinit var body: TextView
-    private lateinit var dots: LinearLayout
+    private lateinit var counter: TextView
     private lateinit var back: TextView
     private lateinit var next: TextView
 
@@ -62,20 +62,20 @@ class TutorialActivity : Activity() {
         top.addView(k.textButton("Skip", p.muted) { finish() })
         root.addView(top)
 
+        // Reads like a page of a manual: left-aligned, the icon as a small marker, not a centered hero.
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, k.dp(40f), 0, 0)
         }
-        iconBox = FrameLayout(this).apply { background = k.rounded(p.surface, 48f) }
-        content.addView(iconBox, LinearLayout.LayoutParams(k.dp(96f), k.dp(96f)).apply {
-            topMargin = k.dp(24f); bottomMargin = k.dp(28f)
-        })
-        title = k.text("", 24f, 2).apply { gravity = Gravity.CENTER }
+        iconBox = FrameLayout(this)
+        content.addView(iconBox, LinearLayout.LayoutParams(k.dp(32f), k.dp(32f)).apply { bottomMargin = k.dp(20f) })
+        counter = k.text("", 14f, 1, p.muted).apply { fontFeatureSettings = "tnum" }
+        content.addView(counter)
+        title = k.text("", 34f, 3).apply { setPadding(0, k.dp(6f), 0, 0) }
         content.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        body = k.text("", 16f, 0, p.muted).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.25f)
-            setPadding(0, k.dp(14f), 0, 0)
+        body = k.text("", 17f, 0, p.ink).apply {
+            setLineSpacing(0f, 1.3f)
+            setPadding(0, k.dp(16f), 0, 0)
         }
         content.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(ScrollView(this).apply {
@@ -83,18 +83,15 @@ class TutorialActivity : Activity() {
             addView(content)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        dots = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        root.addView(dots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = k.dp(20f)
-        })
-
+        // Back and Next share one row of equal height; Back is quiet, Next carries the accent.
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        back = k.textButton("Back", p.play) { go(index - 1) }.apply {
-            setPadding(k.dp(8f), k.dp(14f), k.dp(8f), k.dp(14f))
+        back = k.pillButton("Back", p.play) { go(index - 1) }.apply {
+            background = k.ripple(k.rounded(0, 0f, p.line), 0f)
+            setTextColor(p.ink)
         }
-        bar.addView(back, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(back, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = k.dp(10f) })
         next = k.pillButton("Next", p.play) { if (index < pages.size - 1) go(index + 1) else finish() }
-        bar.addView(next, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+        bar.addView(next, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar)
 
         // Swipe left or right to change pages.
@@ -117,16 +114,12 @@ class TutorialActivity : Activity() {
         index = i
         val pg = pages[i]
         iconBox.removeAllViews()
-        iconBox.addView(k.icon(pg.icon, if (pg.icon == Icon.RECORD) p.rec else p.play, 44f),
+        iconBox.addView(k.icon(pg.icon, if (pg.icon == Icon.RECORD) p.rec else p.play, 32f),
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        counter.text = L.t("{} of {}", i + 1, pages.size)
         title.text = L.t(pg.title)
         body.text = L.t(pg.body)
-        back.visibility = if (i == 0) View.INVISIBLE else View.VISIBLE
+        back.visibility = if (i == 0) View.GONE else View.VISIBLE
         next.text = L.t(if (i == pages.size - 1) "Start" else "Next")
-        dots.removeAllViews()
-        for (d in pages.indices) {
-            dots.addView(View(this).apply { background = k.rounded(if (d == i) p.play else p.line, 4f) },
-                LinearLayout.LayoutParams(k.dp(if (d == i) 20f else 8f), k.dp(8f)).apply { setMargins(k.dp(3f), 0, k.dp(3f), 0) })
-        }
     }
 }
