@@ -219,8 +219,8 @@ internal class SetupListOverlay(svc: RecorderService) : ServiceOverlay(svc) {
                     }
                     else -> {
                         info.addView(text(s.name, 15f, ink, 2))
-                        info.addView(text("${FlowUi.sec(s.everyMs)} · ${s.holdMs} ms hold", 12f, muted, 0)
-                            .apply { setPadding(0, dp(2f), 0, 0) })
+                        info.addView(text("Every ${FlowUi.sec(s.everyMs)}\nHold ${s.holdMs} ms", 12f, muted, 0)
+                            .apply { maxLines = 2; setPadding(0, dp(2f), 0, 0); fontFeatureSettings = "tnum" })
                         card.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                         card.addView(iconButton(Icon.EDIT, "Rename ${s.name}", muted, 0x00000000) {
                             editingId = s.id; confirmId = null
