@@ -50,7 +50,7 @@ class RunLogActivity : Activity() {
         root.addView(top)
         root.addView(k.text(
             "When playback stops because an image wasn't found, the screen at that moment is saved here. " +
-                "Tap an entry to see it and fix the step.",
+                "Tap an entry to fix the step, or teach the app what to do when this screen shows up again.",
             14f, 0, p.muted,
         ).apply { setPadding(k.dp(50f), k.dp(2f), 0, k.dp(12f)) })
 
@@ -161,6 +161,10 @@ class RunLogActivity : Activity() {
         if (found != null) {
             b.setPositiveButton(L.t("Fix step")) { _, _ -> fixes(e, found.first, found.second) }
         }
+        val rec = found?.first ?: storage.get(e.recId)
+        if (rec != null && storage.logShot(e) != null) {
+            b.setNeutralButton(L.t("Teach")) { _, _ -> teach(e, rec) }
+        }
         b.show()
     }
 
@@ -197,9 +201,38 @@ class RunLogActivity : Activity() {
             toast(L.t("The step now waits up to {} s", st.timeoutMs / 1000))
         }
         options += L.t("Open the step") to { openStep(rec, st) }
+        if (storage.logShot(e) != null) options += L.t("Teach: when this screen shows up, do something") to { teach(e, rec) }
         TBuilder(this, Ui.dialogTheme(p))
             .setTitle(L.t("Fix step {}", e.stepNo))
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
+            .setNegativeButton(L.t("Cancel"), null)
+            .show()
+    }
+
+    /**
+     * Learn from this stop: turn its screenshot into a recovery rule for the recording, then open
+     * the rule so the user marks what to look for (a popup button, a lobby title) and what to do.
+     */
+    private fun teach(e: RunLogEntry, rec: Recording) {
+        TBuilder(this, Ui.dialogTheme(p))
+            .setTitle(L.t("Teach NNA Clicker"))
+            .setMessage(L.t(
+                "Next, drag a box around something that only shows on this screen, like a popup's button or a title. " +
+                    "Then choose what to do: tap it, or go to a label.\n\n" +
+                    "Next time this screen interrupts {}, it is handled for you instead of stopping.", rec.name,
+            ))
+            .setPositiveButton(L.t("Continue")) { _, _ ->
+                val name = storage.snapFromLog(e) ?: return@setPositiveButton
+                // Popups can show up anywhere, so search the whole screen and tap by default.
+                rec.recovery.add(ImageStep(0, name, action = ImageStep.ACTION_TAP, anywhere = true, timeoutMs = 0))
+                storage.save(rec)
+                startActivity(
+                    Intent(this, ImageStepActivity::class.java)
+                        .putExtra(ImageStepActivity.EXTRA_REC, rec.id)
+                        .putExtra(ImageStepActivity.EXTRA_INDEX, rec.recovery.size - 1)
+                        .putExtra(ImageStepActivity.EXTRA_RECOVERY, true)
+                )
+            }
             .setNegativeButton(L.t("Cancel"), null)
             .show()
     }

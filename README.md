@@ -84,6 +84,7 @@ The app falls back to the Standard engine automatically if Shizuku is unavailabl
 
 **Troubleshooting**
 - Run log: the screen is saved when an image step stops playback, with one-tap fixes
+- **Teach**: turn a run log screenshot into a recovery rule, so the app handles that interruption next time
 
 **Interface**
 - English only

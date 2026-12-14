@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Recovery: when an image step can't find its image and would stop playback, recovery rules are checked first ("if this popup shows, tap it", "if the lobby shows, go to label Start"). If none matches, the loop can restart a set number of times before stopping. Open it from the editor with **Recovery**.
+- Teach from the run log: when playback stops on an unexpected screen, tap **Teach** on its run log entry to turn that screenshot into a recovery rule, so the same interruption is handled next time.
 - Color check: an image step can compare only the average color of its area ("Compare: Color only"). Use it to wait for, tap, or branch on a color, for example a health bar or a button that lights up. The average over the area keeps it steady on blurred or see-through backgrounds.
 - Automation: Tasker, MacroDroid or adb can start a recording by name and stop playback with a broadcast. Off by default; turn on "Allow other apps (Tasker)" in Settings, where "Automation help" shows the exact intent.
 - Recordings remember the screen size they were made on. When an exported recording is imported on a phone with a different resolution, tap and swipe positions are scaled to fit.
