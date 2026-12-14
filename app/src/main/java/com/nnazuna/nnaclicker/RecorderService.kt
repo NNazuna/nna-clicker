@@ -746,6 +746,25 @@ class RecorderService : AccessibilityService() {
         onChanged?.invoke()
     }
 
+    /** Start [id] from another app (see [Automation]). Ignored while recording or already playing. */
+    fun playFromAutomation(id: String) {
+        when (state) {
+            State.RECORDING -> toast("Automation: stop recording first")
+            State.PLAYING -> toast("Automation: already playing")
+            State.IDLE -> {
+                storage.selectedId = id
+                showPanel()
+                startPlaying()
+                onChanged?.invoke()
+            }
+        }
+    }
+
+    /** Stop playback from another app (see [Automation]). */
+    fun stopFromAutomation() {
+        if (state == State.PLAYING) stopPlaying(byUser = true)
+    }
+
     private var stopByUser = false
 
     private fun startPlaying(fromAt: Long = -1, minDelayMs: Long = 0) {

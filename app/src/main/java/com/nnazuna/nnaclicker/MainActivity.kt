@@ -278,8 +278,20 @@ class MainActivity : Activity() {
         // ---- App ----
         root.addView(k.sectionHeader("App"))
         val app = k.group()
-        addRow(app, "Tutorial", "How to record, play, and edit", last = true) {
+        addRow(app, "Tutorial", "How to record, play, and edit") {
             startActivity(Intent(this, TutorialActivity::class.java))
+        }
+        val (autoRow, _) = k.switchRow("Allow other apps (Tasker)", storage.allowAutomation) { on ->
+            storage.allowAutomation = on
+        }
+        app.addView(autoRow)
+        app.addView(k.divider())
+        addRow(app, "Automation help", "Start or stop playback from Tasker or MacroDroid", last = true) {
+            TBuilder(this, Ui.dialogTheme(p))
+                .setTitle("Automation")
+                .setMessage(Automation.HELP)
+                .setPositiveButton("OK", null)
+                .show()
         }
         root.addView(app)
 

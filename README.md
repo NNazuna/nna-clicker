@@ -52,6 +52,7 @@ The app falls back to the Standard engine automatically if Shizuku is unavailabl
 - Time limit per step, with stop or skip when the image isn't found
 - Test an image step on the live screen and see how well it matches
 - On-device matching with a color check; nothing is uploaded
+- **Color only** mode: compare just the average color of an area, for health bars, lit buttons, or see-through and blurred panels
 
 **Flow**
 - Labels and **Go to** steps for loops inside a recording, every time or a set number of times
@@ -72,12 +73,13 @@ The app falls back to the Standard engine automatically if Shizuku is unavailabl
 - Pause and resume from the panel; playback continues from the same step
 - Draggable floating panel with record, play, and stop; switch recordings from the panel or shrink it to a bubble
 - Quick Settings tile to show or hide the panel
+- Automation (off by default): start a recording by name or stop playback from Tasker, MacroDroid, or adb
 - Volume Down stops recording or playback at any time
 - Optional screen dimming during playback; the screen stays on while a recording plays
 
 **Editing and sharing**
 - Step editor: add taps and swipes on a screenshot, edit positions, reorder steps, change delays, duplicate or delete steps
-- Import and export recordings as JSON
+- Import and export recordings as JSON; taps and swipes are scaled when a recording is played on a screen with a different resolution
 
 **Troubleshooting**
 - Run log: the screen is saved when an image step stops playback, with one-tap fixes
@@ -121,6 +123,23 @@ Example: repeat a battle until a reward screen shows up.
 4. Taps to collect the reward
 
 Image steps use Shizuku's screen capture when it is connected. Without Shizuku they need Android 11 or later and run at about three checks per second.
+
+## Automation
+
+Turn on **Settings → Allow other apps (Tasker)**, then send a broadcast to package `com.nnazuna.nnaclicker`:
+
+| Action | Extras |
+|---|---|
+| `com.nnazuna.nnaclicker.action.PLAY` | `name` (recording name) or `id`; leave both out to play the selected recording |
+| `com.nnazuna.nnaclicker.action.STOP` | none |
+
+From a computer:
+
+```bash
+adb shell am broadcast -p com.nnazuna.nnaclicker -a com.nnazuna.nnaclicker.action.PLAY --es name "Farm gold"
+```
+
+While automation is on, any installed app can start your recordings, so turn it off when you don't use it.
 
 ## Requirements
 

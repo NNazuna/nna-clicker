@@ -216,6 +216,11 @@ class Storage(context: Context) {
         get() = prefs.getBoolean("alert_done", false)
         set(v) = prefs.edit().putBoolean("alert_done", v).apply()
 
+    /** Other apps may start and stop playback with a broadcast (see [Automation]). Off by default. */
+    var allowAutomation: Boolean
+        get() = prefs.getBoolean("allow_automation", false)
+        set(v) = prefs.edit().putBoolean("allow_automation", v).apply()
+
     /** Tingkat gelap 10–95 %. */
     var dimLevel: Int
         get() = prefs.getInt("dim_level", 80)
