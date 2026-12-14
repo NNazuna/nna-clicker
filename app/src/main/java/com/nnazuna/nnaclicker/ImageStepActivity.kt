@@ -352,13 +352,13 @@ class ImageStepActivity : Activity() {
                 .setPositiveButton("OK", null)
             best >= 50 -> b.setTitle("Not found")
                 .setMessage("Closest match was $best%, below the $need% needed." +
-                    if (!tmp.anywhere) " It might also be outside the search area." else "")
+                    if (!tmp.anywhere && !tmp.colorOnly) " It might also be outside the search area." else "")
                 .setPositiveButton("Set match to ${best - 3}%") { _, _ ->
                     step.threshold = (best - 3).coerceIn(50, 99) / 100f
                     refresh()
                 }
-                .setNeutralButton(if (tmp.anywhere) "OK" else "Search anywhere") { _, _ ->
-                    if (!tmp.anywhere) { step.anywhere = true; refresh() }
+                .setNeutralButton(if (tmp.anywhere || tmp.colorOnly) "OK" else "Search anywhere") { _, _ ->
+                    if (!tmp.anywhere && !tmp.colorOnly) { step.anywhere = true; refresh() }
                 }
             else -> b.setTitle("Not found")
                 .setMessage("Nothing similar is on the screen. Make sure the game shows the same screen as the screenshot.")
