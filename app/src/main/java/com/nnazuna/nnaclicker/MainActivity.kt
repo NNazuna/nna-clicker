@@ -645,8 +645,9 @@ class MainActivity : Activity() {
                 setPadding(0, k.dp(3f), 0, 0); fontFeatureSettings = "tnum"
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
-            col.addView(k.text(fmt.format(Date(r.created)), 12.5f, 0, p.muted).apply {
+            col.addView(k.text(recordingTags(r, fmt.format(Date(r.created))), 12.5f, 0, p.muted).apply {
                 setPadding(0, k.dp(2f), 0, 0); fontFeatureSettings = "tnum"
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(k.textButton("Edit", p.play) { openEditor(r) }.apply {
@@ -667,10 +668,16 @@ class MainActivity : Activity() {
         fun count(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
         val parts = mutableListOf(count(r.steps().size, "step", "steps"))
         if (r.images.isNotEmpty()) parts += count(r.images.size, "image", "images")
+        parts += Ui.fmtSec(r.length)
+        return parts.joinToString("  ·  ")
+    }
+
+    /** Date, then what the recording does beyond plain steps. */
+    private fun recordingTags(r: Recording, date: String): String {
+        val parts = mutableListOf(date)
         if (r.flows.any { it.kind == FlowStep.GOTO }) parts += "repeats"
         if (r.settings != null) parts += "own settings"
         if (r.recovery.isNotEmpty() || r.retries > 0) parts += "recovery"
-        parts += Ui.fmtSec(r.length)
         return parts.joinToString("  ·  ")
     }
 

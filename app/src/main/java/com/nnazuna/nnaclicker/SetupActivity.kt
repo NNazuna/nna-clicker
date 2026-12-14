@@ -51,7 +51,7 @@ class SetupActivity : Activity() {
         }
         list = k.group()
         root.addView(list)
-        root.addView(k.pillButton("Done", p.ink) {
+        root.addView(k.pillButton("Done", p.play) {
             storage.setupSeen = true
             finish()
         })

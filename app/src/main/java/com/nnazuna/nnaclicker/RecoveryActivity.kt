@@ -65,7 +65,7 @@ class RecoveryActivity : Activity() {
             "When an image step can't find its image and would stop playback, these run instead. " +
                 "Use them for popups, lost connections, or a different screen than usual.",
             14f, 0, p.muted,
-        ).apply { setPadding(k.dp(8f), k.dp(4f), k.dp(8f), k.dp(12f)) })
+        ).apply { setPadding(k.dp(50f), k.dp(2f), 0, k.dp(12f)) })
 
         root.addView(k.sectionHeader("If one of these is on screen"))
         listBox = k.group()
