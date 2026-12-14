@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets the UI screenshot script open each screen with adb. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity android:name=".EditorActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".ImageStepActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".RecoveryActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".RunLogActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".TutorialActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".SetupActivity" android:exported="true" tools:replace="android:exported" />
+    </application>
+</manifest>
