@@ -9,7 +9,7 @@ import kotlin.concurrent.thread
 interface InputBackend {
     val label: String
     fun isAlive(): Boolean
-    fun startRecord(natW: Int, natH: Int, rotation: Int): Boolean
+    fun startRecord(natW: Int, natH: Int, rotation: Int, smart: Boolean): Boolean
     fun recordCount(): Int
     fun stopRecord(): Recording?
     fun play(r: Recording, loops: Int, speed: Float, intervalMs: Long, startDelayMs: Long, jitterPx: Float, jitterPct: Float): Boolean
@@ -17,6 +17,8 @@ interface InputBackend {
     fun playLoop(): Int
     fun playStep(): Int
     fun setPaused(paused: Boolean)
+    /** Smart wait of the current or last playback: "waited missed". */
+    fun smartCounts(): String
     fun lastError(): String
     /** Full-resolution PNG of the screen. */
     fun snap(): ByteArray?
@@ -29,7 +31,7 @@ class BinderBackend(private val s: IInputService) : InputBackend {
     private val chunk = 200_000
 
     override fun isAlive() = s.asBinder().pingBinder()
-    override fun startRecord(natW: Int, natH: Int, rotation: Int) = s.startRecord(natW, natH, rotation)
+    override fun startRecord(natW: Int, natH: Int, rotation: Int, smart: Boolean) = s.startRecord(natW, natH, rotation, smart)
     override fun recordCount() = s.recordCount()
 
     override fun stopRecord(): Recording? {
@@ -71,6 +73,7 @@ class BinderBackend(private val s: IInputService) : InputBackend {
     override fun playLoop() = s.playLoop()
     override fun playStep() = s.playStep()
     override fun setPaused(paused: Boolean) = s.setPaused(paused)
+    override fun smartCounts(): String = s.smartCounts()
     override fun lastError(): String = s.lastError() ?: ""
     override fun close() {}
 }
@@ -139,8 +142,8 @@ class ProcessBackend private constructor(private val proc: Process) : InputBacke
     fun ping(): String = call("PING", timeoutMs = 3000)
 
     override fun isAlive() = !dead
-    override fun startRecord(natW: Int, natH: Int, rotation: Int) = guard(false) {
-        call("REC $natW $natH $rotation"); true
+    override fun startRecord(natW: Int, natH: Int, rotation: Int, smart: Boolean) = guard(false) {
+        call("REC $natW $natH $rotation ${if (smart) 1 else 0}"); true
     }
     override fun recordCount() = guard(0) { call("COUNT").toInt() }
     override fun stopRecord(): Recording? = guard(null) {
@@ -159,6 +162,7 @@ class ProcessBackend private constructor(private val proc: Process) : InputBacke
     override fun playLoop() = guard(-1) { call("LOOP").toInt() }
     override fun playStep() = guard(-1) { call("STEP").toInt() }
     override fun setPaused(paused: Boolean) { guard(Unit) { call(if (paused) "PAUSE 1" else "PAUSE 0"); Unit } }
+    override fun smartCounts() = guard("0 0") { call("SMART") }
     override fun lastError(): String {
         val remote = guard("") { call("ERR") }
         return remote.ifEmpty { lastLocalErr }

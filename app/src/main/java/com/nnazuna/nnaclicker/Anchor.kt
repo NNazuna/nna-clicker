@@ -17,7 +17,7 @@ object Anchor {
     /** How far the picture may have moved, in frame pixels. */
     const val MARGIN = 12
 
-    /** Wait this long for the screen; after that the touch is made anyway (as without smart wait). */
+    /** Wait this long for the screen; after that the touch is not made and recovery runs, or playback stops. */
     const val TIMEOUT_MS = 8_000L
 
     /** Touches closer together than this are a fast sequence; they get no picture. */
@@ -78,4 +78,44 @@ object Anchor {
         val mean = sum / px.size
         return sqrt(max(0.0, sq / px.size - mean * mean)).toFloat()
     }
+}
+
+/**
+ * Smart wait for one touch, shared by both playback engines: give it a screen capture now and then
+ * and it says whether to touch, keep waiting, or give up. Times are in ms on any steady clock.
+ */
+class AnchorWait(private val a: ImageStep, now: Long, private val dim: Float = 0f) {
+    enum class Result { TOUCH, WAIT, MISSED }
+
+    private var deadline = now + Anchor.TIMEOUT_MS
+
+    /** The screen was seen without the picture, so the touch really had to wait. */
+    var waited = false
+        private set
+
+    /** Closest match so far (0..1), or -1 when nothing could be compared. */
+    var best = -1f
+        private set
+
+    /** At least one screen capture worked. */
+    var captured = false
+        private set
+
+    /** Time spent paused doesn't count. */
+    fun extend(ms: Long) { deadline += ms }
+
+    /** [frame] is null when the capture failed: that says nothing about the screen, so try again. */
+    fun check(frame: ScreenFrame?, now: Long): Result {
+        if (frame != null) {
+            captured = true
+            val d = ImageMatcher.Diag()
+            if (Anchor.present(frame, a, dim, d)) return Result.TOUCH
+            best = maxOf(best, d.best)
+            waited = true
+        }
+        return if (now >= deadline) Result.MISSED else Result.WAIT
+    }
+
+    /** Why step [stepIndex] was not touched. */
+    fun missedText(stepIndex: Int): String = Program.screenMissingText(stepIndex, a, best, captured)
 }

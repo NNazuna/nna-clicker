@@ -12,7 +12,7 @@ import kotlin.system.exitProcess
  * Protokol baris lewat stdin/stdout. Setiap balasan diawali "@@" supaya tidak tercampur log lain.
  *   PING                         -> @@OK pong uid=<uid>
  *   PROBE                        -> @@OK <json>
- *   REC <natW> <natH> <rotation> -> @@OK | @@ERR <pesan>
+ *   REC <natW> <natH> <rotation> <smart 1|0> -> @@OK | @@ERR <pesan>
  *   COUNT                        -> @@OK <n>
  *   STOPREC                      -> @@OK <json rekaman>
  *   PLAY <loops> <speed> <interval> <startDelay> <jitterPx> <jitterPct>
@@ -21,6 +21,7 @@ import kotlin.system.exitProcess
  *   LOOP                         -> @@OK <n>   (-1 = tidak sedang memutar)
  *   STEP                         -> @@OK <index langkah>
  *   PAUSE <1|0>                  -> @@OK
+ *   SMART                        -> @@OK <waited> <missed>
  *   ERR                          -> @@OK <pesan error terakhir>
  *   SNAP                         -> @@OK <PNG base64>
  *   EXIT
@@ -43,7 +44,7 @@ object ShellMain {
                 when (p[0]) {
                     "PING" -> ok("pong uid=" + android.os.Process.myUid())
                     "PROBE" -> engine.probe().let { if (it.isEmpty()) err(engine.lastError()) else ok(it) }
-                    "REC" -> if (engine.startRecord(p[1].toInt(), p[2].toInt(), p[3].toInt())) ok() else err(engine.lastError())
+                    "REC" -> if (engine.startRecord(p[1].toInt(), p[2].toInt(), p[3].toInt(), p.getOrNull(4) == "1")) ok() else err(engine.lastError())
                     "COUNT" -> ok(engine.recordCount().toString())
                     "STOPREC" -> ok(engine.stopRecord())
                     "PLAY" -> {
@@ -58,6 +59,7 @@ object ShellMain {
                     "LOOP" -> ok(engine.playLoop().toString())
                     "STEP" -> ok(engine.playStep().toString())
                     "PAUSE" -> { engine.setPaused(p.getOrNull(1) == "1"); ok() }
+                    "SMART" -> ok(engine.smartCounts())
                     "ERR" -> ok(engine.lastError())
                     "SNAP" -> engine.snapPng()?.let {
                         ok(android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP))

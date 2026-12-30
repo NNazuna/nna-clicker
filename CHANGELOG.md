@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [2.3.2] - Unreleased
 
 ### Added
+- Smart recording (experimental): new recordings keep a small picture around each tap, and playback waits until that screen is back before tapping. Works in standard mode (Android 11+) and with Shizuku. If the screen doesn't show up within 8 seconds, the tap is not made: recovery runs, or playback stops with a message. The run log shows how many taps waited and how many were not made. Off by default; turn it on in Settings.
 - Recovery: when an image step can't find its image and would stop playback, recovery rules are checked first ("if this popup shows, tap it", "if the lobby shows, go to label Start"). If none matches, the loop can restart a set number of times before stopping. Open it from the editor with **Recovery**.
 - Teach from the run log: when playback stops on an unexpected screen, tap **Teach** on its run log entry to turn that screenshot into a recovery rule, so the same interruption is handled next time.
 - Color check: an image step can compare only the average color of its area ("Compare: Color only"). Use it to wait for, tap, or branch on a color, for example a health bar or a button that lights up. The average over the area keeps it steady on blurred or see-through backgrounds.
@@ -13,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Recordings remember the screen size they were made on. When an exported recording is imported on a phone with a different resolution, tap and swipe positions are scaled to fit.
 
 ### Fixed
+- Recovery rules could be skipped in standard mode because the screenshot for them was refused right after the previous one. It is now tried again.
 - Shizuku mode recorded 0 actions on devices that list a touchpad or pen before the touchscreen, such as the Samsung Galaxy Tab S8 (#10). The app now prefers the real finger touchscreen.
 
 ## [2.3.1] - 2026-11-24

@@ -62,7 +62,7 @@ class RecoveryActivity : Activity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(top)
         root.addView(k.text(
-            "When an image step can't find its image and would stop playback, these run instead. " +
+            "When an image step can't find its image, or the screen for a tap doesn't show up (smart wait), these run instead of stopping. " +
                 "Use them for popups, lost connections, or a different screen than usual.",
             14f, 0, p.muted,
         ).apply { setPadding(k.dp(50f), k.dp(2f), 0, k.dp(12f)) })

@@ -49,7 +49,7 @@ class RunLogActivity : Activity() {
         top.addView(k.textButton("Clear", p.play) { confirmClear() })
         root.addView(top)
         root.addView(k.text(
-            "When playback stops because an image wasn't found, the screen at that moment is saved here. " +
+            "When playback stops because an image or the screen for a tap wasn't found, the screen at that moment is saved here. " +
                 "Tap an entry to fix the step, or teach the app what to do when this screen shows up again.",
             14f, 0, p.muted,
         ).apply { setPadding(k.dp(50f), k.dp(2f), 0, k.dp(12f)) })
@@ -101,6 +101,7 @@ class RunLogActivity : Activity() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(k.text(e.recName, 16f, 1).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             col.addView(k.text(summary(e), 13f, 0, p.muted).apply { setPadding(0, k.dp(3f), 0, 0) })
+            if (e.smartText.isNotEmpty() && !e.done) col.addView(k.text(L.t("Smart wait: {}", e.smartText), 13f, 0, p.muted).apply { setPadding(0, k.dp(2f), 0, 0) })
             col.addView(k.text(fmt.format(Date(e.time)), 12.5f, 0, p.muted).apply { setPadding(0, k.dp(2f), 0, 0) })
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             g.addView(row)
@@ -110,6 +111,9 @@ class RunLogActivity : Activity() {
     }
 
     private fun summary(e: RunLogEntry): String = when {
+        e.done -> L.t("Ended normally · smart wait: {}", e.smartText)
+        e.touch && e.closest >= 0 -> L.t("Step {} · screen didn't show up, closest {}%, needs {}%", e.stepNo, e.closest, e.need)
+        e.touch -> L.t("Step {} · screen couldn't be checked", e.stepNo)
         e.stepNo > 0 && e.closest >= 0 -> L.t("Step {} · closest {}%, needs {}%", e.stepNo, e.closest, e.need)
         e.stepNo > 0 -> L.t("Step {} · image not found", e.stepNo)
         else -> L.t(e.message)
@@ -121,6 +125,10 @@ class RunLogActivity : Activity() {
         val st = rec.images.firstOrNull { it.at == e.stepAt } ?: return null
         return rec to st
     }
+
+    /** The picture a smart wait touch was waiting for, if that touch still exists. */
+    private fun findAnchor(e: RunLogEntry): ImageStep? =
+        if (e.touch) storage.get(e.recId)?.gestures?.firstOrNull { it.at == e.stepAt }?.anchor else null
 
     private fun open(e: RunLogEntry) {
         val box = LinearLayout(this).apply {
@@ -140,7 +148,8 @@ class RunLogActivity : Activity() {
             })
         }
         val found = findStep(e)
-        found?.second?.let { st ->
+        val anchor = findAnchor(e)
+        (found?.second ?: anchor)?.let { st ->
             templateBitmap(st)?.let { t ->
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 r.addView(k.text("Looking for", 13.5f, 1, p.muted).apply { setPadding(0, 0, k.dp(10f), 0) })
@@ -152,10 +161,10 @@ class RunLogActivity : Activity() {
                 box.addView(r)
             }
         }
-        box.addView(k.text(advice(e, found != null), 14f, 0, p.ink).apply { setPadding(0, k.dp(10f), 0, k.dp(4f)) })
+        box.addView(k.text(advice(e, found != null || anchor != null), 14f, 0, p.ink).apply { setPadding(0, k.dp(10f), 0, k.dp(4f)) })
 
         val b = TBuilder(this, Ui.dialogTheme(p))
-            .setTitle(L.t("{} · step {}", e.recName, e.stepNo))
+            .setTitle(if (e.stepNo > 0) L.t("{} · step {}", e.recName, e.stepNo) else e.recName)
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton(L.t("Close"), null)
         if (found != null) {
@@ -169,6 +178,11 @@ class RunLogActivity : Activity() {
     }
 
     private fun advice(e: RunLogEntry, stepExists: Boolean): String = when {
+        e.done -> L.t("{} Smart wait: {}.", e.message, e.smartText)
+        e.touch && stepExists -> L.t(
+            "{}\n\nUse Teach if a popup or another screen was in the way. If this spot looks different every time, " +
+                "turn smart wait off in the recording's menu.", e.message,
+        )
         !stepExists -> L.t("This step has been changed or deleted since then.")
         e.closest >= 50 -> L.t("The closest match was {}%, but {}% is needed. If the right thing is on screen, lower the match or use this screenshot.", e.closest, e.need)
         e.closest >= 0 -> L.t("Nothing similar was on the screen. The game may have shown a different screen, a popup, or loaded slowly.")

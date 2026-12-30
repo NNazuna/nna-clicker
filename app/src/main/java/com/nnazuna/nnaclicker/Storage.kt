@@ -146,7 +146,7 @@ class Storage(context: Context) {
             File(logDir, name).writeBytes(png)
             e.shot = name
         }
-        val all = listOf(e) + runLog()
+        val all = RunLogEntry.add(e, runLog())
         all.drop(LOG_MAX).forEach { old -> old.shot?.let { File(logDir, it).delete() } }
         writeLog(all.take(LOG_MAX))
     }

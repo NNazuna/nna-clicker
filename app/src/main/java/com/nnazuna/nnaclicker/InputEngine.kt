@@ -27,6 +27,11 @@ import kotlin.concurrent.thread
  */
 class InputEngine {
 
+    private companion object {
+        /** Rest between captures while recording, so the app being recorded keeps running smoothly. */
+        const val FRAME_PAUSE_MS = 60L
+    }
+
     private class Device(
         val path: String,
         val minX: Int, val maxX: Int,
@@ -37,7 +42,7 @@ class InputEngine {
     private var device: Device? = null
 
     // --- rekam ---
-    private class Session(val builder: EvdevGestureBuilder) {
+    private class Session(val builder: EvdevGestureBuilder, val anchors: AnchorRecorder?) {
         @Volatile var running = true
     }
     @Volatile private var session: Session? = null
@@ -52,7 +57,13 @@ class InputEngine {
     /** Closest match (0..1) of the image step being waited for, for the failure message. */
     private var bestScore = -1f
 
+    /** Program of the current or last playback, for [smartCounts]. */
+    @Volatile private var program: Program? = null
+
     fun setPaused(p: Boolean) { paused = p }
+
+    /** "waited missed" of the current or last playback (see [Program.smartWaited]). */
+    fun smartCounts(): String = program?.let { "${it.smartWaited} ${it.smartMissed}" } ?: "0 0"
 
     private val injector: Pair<Any, Method>? by lazy {
         try {
@@ -109,7 +120,8 @@ class InputEngine {
 
     // ---------------- merekam ----------------
 
-    fun startRecord(natW: Int, natH: Int, rotation: Int): Boolean {
+    /** [smart]: also keep a picture of the screen for each touch (see [AnchorRecorder]). */
+    fun startRecord(natW: Int, natH: Int, rotation: Int, smart: Boolean): Boolean {
         session?.running = false
         val d = findDevice() ?: return false
         val fd: FileDescriptor = try {
@@ -119,10 +131,26 @@ class InputEngine {
             return false
         }
         val startUs = System.currentTimeMillis() * 1000
-        val s = Session(EvdevGestureBuilder(d.minX, d.maxX, d.minY, d.maxY, natW, natH, rotation, startUs))
+        val sideways = rotation % 2 == 1
+        val anchors = if (smart) AnchorRecorder(if (sideways) natH else natW, if (sideways) natW else natH) else null
+        val s = Session(EvdevGestureBuilder(d.minX, d.maxX, d.minY, d.maxY, natW, natH, rotation, startUs, anchors), anchors)
         session = s
         thread(name = "evdev-reader", isDaemon = true) { readLoop(fd, s) }
+        if (anchors != null) thread(name = "anchor-frames", isDaemon = true) { frameLoop(s, anchors) }
         return true
+    }
+
+    /** Smart recording: keep the latest screen at hand while no finger is down. */
+    private fun frameLoop(s: Session, anchors: AnchorRecorder) {
+        while (s.running) {
+            if (anchors.touching) { Thread.sleep(10); continue }
+            val start = System.currentTimeMillis()
+            val frame = ShellCapture.grab()
+            val end = System.currentTimeMillis()
+            if (frame == null) { Thread.sleep(500); continue }
+            synchronized(s) { anchors.onFrame(start, end, frame) }
+            Thread.sleep(FRAME_PAUSE_MS)
+        }
     }
 
     private fun readLoop(fd: FileDescriptor, s: Session) {
@@ -176,7 +204,10 @@ class InputEngine {
         val s = session ?: return ""
         s.running = false
         session = null
-        val list = synchronized(s) { s.builder.gestures.toMutableList() }
+        val list = synchronized(s) {
+            s.anchors?.attachTo(s.builder.gestures)
+            s.builder.gestures.toMutableList()
+        }
         return Recording("tmp", "tmp", 0L, list).toJson().toString()
     }
 
@@ -209,6 +240,7 @@ class InputEngine {
         injectFailed = false
         paused = false
         val prog = Program(rec)
+        program = prog
         if (prog.isEmpty || injector == null) return false
         val sp = speed.coerceIn(0.1f, 10f)
         playing = true
@@ -239,15 +271,19 @@ class InputEngine {
                         first = false
                         if (!playing) break
                         var found = true
+                        /** Set when this step failed in a way that stops playback, unless recovered. */
+                        var failed: String? = null
                         when (st) {
                             is RecGesture -> {
-                                prog.anchorOf(st)?.let { waitAnchor(prog, it, rec.dim) }
+                                failed = prog.anchorOf(st)?.let { waitAnchor(prog, i, it, rec.dim) }
                                 if (!playing) break
-                                val gg = if (jitterPx > 0) st.shifted(
-                                    ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
-                                    ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
-                                ) else st
-                                wallEnd = inject(gg, sp)
+                                if (failed == null) {
+                                    val gg = if (jitterPx > 0) st.shifted(
+                                        ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
+                                        ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
+                                    ) else st
+                                    wallEnd = inject(gg, sp)
+                                }
                                 instant = 0
                             }
                             is ImageStep -> {
@@ -266,18 +302,17 @@ class InputEngine {
                             }
                         }
                         if (!playing) break
-                        var n = prog.next(i, found)
-                        if (n == Program.STOP && st is ImageStep && prog.canRecover) {
-                            val failedBest = bestScore
+                        var n = if (failed != null) Program.STOP else prog.next(i, found)
+                        if (n == Program.STOP && st is ImageStep) failed = Program.notFoundText(i, st, bestScore)
+                        if (failed != null && prog.canRecover) {
                             n = recover(prog, i, rec.dim)
-                            if (n == Program.STOP) bestScore = failedBest
-                            else {
+                            if (n != Program.STOP) {
                                 sleepFor(Program.RECOVER_PAUSE_MS)
                                 wallEnd = SystemClock.uptimeMillis()
                             }
                         }
                         if (n == Program.STOP) {
-                            if (st is ImageStep) lastErr = notFoundMessage(i, st, bestScore)
+                            failed?.let { lastErr = it }
                             playing = false
                             break
                         }
@@ -329,27 +364,34 @@ class InputEngine {
         return false
     }
 
-    /** Smart wait: hold the touch until its recorded screen is back, or [Anchor.TIMEOUT_MS] passed. */
-    private fun waitAnchor(prog: Program, a: ImageStep, dim: Float) {
-        var deadline = SystemClock.uptimeMillis() + Anchor.TIMEOUT_MS
-        var waited = false
+    /**
+     * Smart wait: hold the touch of step [i] until its recorded screen is back. Returns null when it
+     * is (or playback was stopped), or the reason when it didn't come and the touch must not be made.
+     */
+    private fun waitAnchor(prog: Program, i: Int, a: ImageStep, dim: Float): String? {
+        val w = AnchorWait(a, SystemClock.uptimeMillis(), dim)
         while (playing) {
-            if (paused) { Thread.sleep(100); deadline += 100; continue }
-            val frame = ShellCapture.grab() ?: return
-            if (Anchor.present(frame, a, dim)) { if (waited) prog.smartWaited++; return }
-            if (SystemClock.uptimeMillis() >= deadline) { prog.smartMissed++; return }
-            waited = true
-            sleepFor(60)
+            if (paused) { Thread.sleep(100); w.extend(100); continue }
+            when (w.check(ShellCapture.grab(), SystemClock.uptimeMillis())) {
+                AnchorWait.Result.TOUCH -> { prog.screenFound(w.waited); return null }
+                AnchorWait.Result.MISSED -> { prog.screenMissed(); return w.missedText(i) }
+                AnchorWait.Result.WAIT -> sleepFor(60)
+            }
         }
+        return null
     }
 
-    private fun notFoundMessage(i: Int, st: ImageStep, best: Float) = Program.notFoundText(i, st, best)
-
-    /** Image step [i] failed: run the first recovery rule on screen, or restart the loop. Returns where to go. */
+    /** Step [i] failed: run the first recovery rule on screen, or restart the loop. Returns where to go. */
     private fun recover(prog: Program, i: Int, dim: Float): Int {
         var rule: ImageStep? = null
         var at: ImageMatcher.Match? = null
-        if (prog.rules.isNotEmpty()) ShellCapture.grab()?.let { frame ->
+        var frame: ScreenFrame? = null
+        var tries = Program.RULE_CAPTURES
+        while (prog.rules.isNotEmpty() && frame == null && tries-- > 0 && playing) {
+            frame = ShellCapture.grab()
+            if (frame == null) sleepFor(200)
+        }
+        if (frame != null) {
             for (r in prog.rules) {
                 val m = ImageMatcher.find(frame, r, dim) ?: continue
                 rule = r; at = m; break

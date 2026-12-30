@@ -644,7 +644,7 @@ class RecorderService : AccessibilityService() {
             val natW = if (rot % 2 == 1) size.y else size.x
             val natH = if (rot % 2 == 1) size.x else size.y
             val svc = ShizukuBridge.backend
-            val ok = try { svc?.startRecord(natW, natH, rot) == true } catch (e: Exception) { false }
+            val ok = try { svc?.startRecord(natW, natH, rot, storage.smartRecord) == true } catch (e: Exception) { false }
             if (ok) {
                 shizukuActive = true
             } else {
@@ -1041,6 +1041,11 @@ class RecorderService : AccessibilityService() {
         runPill.removeRunPill()
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(limitStop)
+        val (waited, missed) = if (shizukuActive) {
+            RunLogEntry.parseCounts(try { ShizukuBridge.backend?.smartCounts() ?: "" } catch (e: Exception) { "" })
+        } else {
+            player?.program?.let { Pair(it.smartWaited, it.smartMissed) } ?: Pair(0, 0)
+        }
         player = null
         shizukuActive = false
         paused = false
@@ -1051,7 +1056,17 @@ class RecorderService : AccessibilityService() {
         playingRec = null
         if (error != null) {
             toast(error)
-            if (rec != null && !stopByUser) logFailure(rec, error)
+        }
+        if (rec == null) return
+        if (error != null && !stopByUser) {
+            logFailure(rec, error, waited, missed)
+        } else if (waited > 0 || missed > 0) {
+            // No problem at the end, but show what smart wait did.
+            val entry = RunLogEntry(
+                System.currentTimeMillis(), rec.id, rec.name, 0, -1, -1, -1, "Playback ended without a problem.",
+                waited = waited, missed = missed, done = true,
+            )
+            Thread { runCatching { storage.addRunLog(entry, null) } }.start()
         }
     }
 
@@ -1059,11 +1074,15 @@ class RecorderService : AccessibilityService() {
      * Save the screen right after playback stopped with an error, so you can see what was
      * on screen instead of the expected image, and fix the step from the run log.
      */
-    private fun logFailure(rec: Recording, error: String) {
+    private fun logFailure(rec: Recording, error: String, waited: Int, missed: Int) {
         val (stepNo, closest, need) = RunLogEntry.parse(error)
-        val stepAt = Program(rec).steps.getOrNull(stepNo - 1)?.at ?: -1L
+        val step = Program(rec).steps.getOrNull(stepNo - 1)
+        val stepAt = step?.at ?: -1L
         val editorNo = if (stepAt >= 0) rec.steps().indexOfFirst { it.at == stepAt } + 1 else stepNo
-        val entry = RunLogEntry(System.currentTimeMillis(), rec.id, rec.name, editorNo, stepAt, closest, need, error)
+        val entry = RunLogEntry(
+            System.currentTimeMillis(), rec.id, rec.name, editorNo, stepAt, closest, need, error,
+            waited = waited, missed = missed, touch = step is RecGesture,
+        )
         // Let the dim layer go away first, and keep the panel out of the picture.
         handler.postDelayed({
             panel?.visibility = View.INVISIBLE

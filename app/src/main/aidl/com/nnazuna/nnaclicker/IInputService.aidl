@@ -6,7 +6,7 @@ interface IInputService {
 
     String probe() = 1;
 
-    boolean startRecord(int natW, int natH, int rotation) = 2;
+    boolean startRecord(int natW, int natH, int rotation, boolean smart) = 2;
     int recordCount() = 3;
     int stopRecord() = 4;
     String readResult(int offset, int length) = 5;
@@ -27,4 +27,7 @@ interface IInputService {
 
     // Pause or resume playback (waits and delays stop counting while paused).
     void setPaused(boolean paused) = 14;
+
+    // Smart wait of the current or last playback: "waited missed".
+    String smartCounts() = 15;
 }

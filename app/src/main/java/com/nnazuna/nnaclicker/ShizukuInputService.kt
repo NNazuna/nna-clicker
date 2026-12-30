@@ -19,7 +19,7 @@ class ShizukuInputService() : IInputService.Stub() {
     }
 
     override fun probe(): String = engine.probe()
-    override fun startRecord(natW: Int, natH: Int, rotation: Int): Boolean = engine.startRecord(natW, natH, rotation)
+    override fun startRecord(natW: Int, natH: Int, rotation: Int, smart: Boolean): Boolean = engine.startRecord(natW, natH, rotation, smart)
     override fun recordCount(): Int = engine.recordCount()
 
     override fun stopRecord(): Int {
@@ -51,5 +51,6 @@ class ShizukuInputService() : IInputService.Stub() {
     override fun playLoop(): Int = engine.playLoop()
     override fun playStep(): Int = engine.playStep()
     override fun setPaused(paused: Boolean) = engine.setPaused(paused)
+    override fun smartCounts(): String = engine.smartCounts()
     override fun lastError(): String = engine.lastError()
 }

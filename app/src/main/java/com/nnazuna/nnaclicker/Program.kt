@@ -32,9 +32,20 @@ class Program(rec: Recording) {
     /** Smart recording picture to wait for before gesture [st], or null to touch right away. */
     fun anchorOf(st: RecGesture): ImageStep? = if (smart) st.anchor?.takeIf { it.ready } else null
 
-    /** Touches that had to wait for their screen, and those made anyway after [Anchor.TIMEOUT_MS]. */
+    /** Touches made after waiting for their screen, and touches not made because it never came. */
     var smartWaited = 0
+        private set
     var smartMissed = 0
+        private set
+
+    /** Smart wait ended with the screen there; [waited] if it wasn't at first. */
+    fun screenFound(waited: Boolean) {
+        streak = 0
+        if (waited) smartWaited++
+    }
+
+    /** Smart wait ended without the screen; the touch is not made. Continue with [recover]. */
+    fun screenMissed() { smartMissed++ }
 
     /** Index to start the first loop at (see [Recording.startAt]). */
     val start: Int = if (rec.startAt < 0) 0 else steps.indexOfFirst { it.at >= rec.startAt }.coerceAtLeast(0)
@@ -47,7 +58,7 @@ class Program(rec: Recording) {
     /** Loop restarts left in the current outer loop. */
     private var retriesLeft = retries
 
-    /** Recoveries in a row with no image step found in between. */
+    /** Recoveries in a row with no image step or touch screen found in between. */
     private var streak = 0
 
     /** Totals for this run, for the status text. */
@@ -56,7 +67,7 @@ class Program(rec: Recording) {
     var restarts = 0
         private set
 
-    /** Something can be done when an image step fails: a rule or a restart. */
+    /** Something can be done when an image step or smart wait fails: a rule or a restart. */
     val canRecover: Boolean get() = rules.isNotEmpty() || retries > 0
 
     /** Start of a new outer loop: reset loop counters. */
@@ -68,7 +79,7 @@ class Program(rec: Recording) {
     }
 
     /**
-     * Image step [i] failed and would stop playback. [rule] is the first recovery rule found on
+     * Step [i] (an image step, or a touch whose screen never came) failed and would stop playback. [rule] is the first recovery rule found on
      * the screen (null if none). Returns where to continue, or [STOP].
      * - A rule goes to its label, or tries step [i] again. After [MAX_STREAK] rules in a row with no
      *   image step found in between, rules are treated as not helping.
@@ -151,6 +162,18 @@ class Program(rec: Recording) {
             return if (best >= 0) "Image not found at step ${stepIndex + 1} (closest $closest%, needs $need%). Playback stopped."
             else "Image not found at step ${stepIndex + 1}. Playback stopped."
         }
+
+        /** Error text when smart wait stops playback, in the same form as [notFoundText]. */
+        fun screenMissingText(stepIndex: Int, a: ImageStep, best: Float, captured: Boolean): String {
+            val n = stepIndex + 1
+            val sec = Anchor.TIMEOUT_MS / 1000
+            if (!captured) return "Couldn't check the screen for step $n: screenshots failed for $sec s. Not tapped, playback stopped."
+            val match = if (best >= 0) " (closest ${(best * 100).toInt()}%, needs ${(a.threshold * 100).toInt()}%)" else ""
+            return "The screen for step $n didn't show up within $sec s$match. Not tapped, playback stopped."
+        }
+
+        /** Tries to capture the screen for the recovery rules; a single capture can fail (rate limit). */
+        const val RULE_CAPTURES = 5
 
         /** Steps that take no time; a loop of only these gets a short pause so it can't spin the CPU. */
         fun isInstant(s: Step) = s is FlowStep && s.kind in INSTANT

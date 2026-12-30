@@ -29,6 +29,11 @@ class Player(
     /** Called after a recovery rule ran or the loop restarted (see [Program.recover]). */
     private val onRecover: () -> Unit = {},
 ) {
+    private companion object {
+        /** Accessibility screenshots are rate-limited, so poll at about 3 per second. */
+        const val POLL_MS = 340L
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private val rnd = java.util.Random()
     val program = Program(rec)
@@ -91,7 +96,7 @@ class Player(
                 }
                 val a = program.anchorOf(st)
                 if (a != null && Build.VERSION.SDK_INT >= 30) {
-                    waitAnchor(a, SystemClock.uptimeMillis() + Anchor.TIMEOUT_MS, false, touch)
+                    waitAnchor(AnchorWait(a, SystemClock.uptimeMillis(), rec.dim), touch)
                 } else touch()
             }
             is ImageStep -> {
@@ -149,37 +154,42 @@ class Player(
                     }
                     ok -> done(true)
                     SystemClock.uptimeMillis() >= deadline -> done(false)
-                    // Accessibility screenshots are rate-limited, so poll at about 3 per second.
-                    else -> handler.postDelayed({ waitImage(st, deadline) }, 340)
+                    else -> handler.postDelayed({ waitImage(st, deadline) }, POLL_MS)
                 }
             }
         }
     }
 
     /**
-     * Smart wait: check that the screen this touch was recorded on is back, then [touch].
-     * After the deadline the touch is made anyway, like playback without smart wait.
+     * Smart wait: [touch] once the screen this touch was recorded on is back. If it doesn't come
+     * in time the touch is not made; recovery runs, or playback stops.
      */
-    private fun waitAnchor(a: ImageStep, deadline: Long, waited: Boolean, touch: () -> Unit) {
+    private fun waitAnchor(w: AnchorWait, touch: () -> Unit) {
         if (!running) return
-        if (paused) { handler.postDelayed({ waitAnchor(a, deadline + 200, waited, touch) }, 200); return }
+        if (paused) { w.extend(200); handler.postDelayed({ waitAnchor(w, touch) }, 200); return }
         A11yCapture.frame(svc) { frame ->
-            val ok = frame == null || Anchor.present(frame, a, rec.dim)
+            val result = w.check(frame, SystemClock.uptimeMillis())
             handler.post {
                 if (!running) return@post
-                when {
-                    // No screenshot (rate limit or error): don't hold playback up.
-                    ok -> { if (waited) program.smartWaited++; touch() }
-                    SystemClock.uptimeMillis() >= deadline -> { program.smartMissed++; touch() }
-                    else -> handler.postDelayed({ waitAnchor(a, deadline, true, touch) }, 340)
+                when (result) {
+                    AnchorWait.Result.TOUCH -> { program.screenFound(w.waited); touch() }
+                    AnchorWait.Result.MISSED -> { program.screenMissed(); fail(idx, w.missedText(idx)) }
+                    AnchorWait.Result.WAIT -> handler.postDelayed({ waitAnchor(w, touch) }, POLL_MS)
                 }
             }
         }
     }
 
-    /** Image step [i] failed: look for a recovery rule on screen, run it, and continue (or stop). */
-    private fun recover(i: Int, failed: ImageStep) {
-        val failedBest = bestScore
+    /** Step [i] failed because of [text]: recover if the recording has a way to, otherwise stop. */
+    private fun fail(i: Int, text: String) {
+        if (program.canRecover) { recover(i, text); return }
+        error = text
+        stop()
+    }
+
+    /** Look for a recovery rule on screen, run it, and continue (or stop with [text]). */
+    private fun recover(i: Int, text: String, tries: Int = Program.RULE_CAPTURES) {
+        if (!running) return
         val check: (ScreenFrame?) -> Unit = { frame ->
             var rule: ImageStep? = null
             var at: ImageMatcher.Match? = null
@@ -189,9 +199,14 @@ class Player(
             }
             handler.post {
                 if (!running) return@post
+                // The last wait has just taken a screenshot, so this one is often refused at first.
+                if (frame == null && program.rules.isNotEmpty() && tries > 1) {
+                    handler.postDelayed({ recover(i, text, tries - 1) }, POLL_MS)
+                    return@post
+                }
                 val next = program.recover(i, rule)
                 if (next == Program.STOP) {
-                    error = Program.notFoundText(i, failed, failedBest)
+                    error = text
                     stop()
                     return@post
                 }
@@ -212,9 +227,7 @@ class Player(
         val cur = steps[idx]
         val n = program.next(idx, found)
         if (n == Program.STOP) {
-            if (cur is ImageStep && program.canRecover) { recover(idx, cur); return }
-            if (cur is ImageStep) error = Program.notFoundText(idx, cur, bestScore)
-            stop()
+            if (cur is ImageStep) fail(idx, Program.notFoundText(idx, cur, bestScore)) else stop()
             return
         }
         idx = n

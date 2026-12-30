@@ -18,6 +18,8 @@ class EvdevGestureBuilder(
     /** Surface.ROTATION_0..3 */
     private val rotation: Int,
     private val startUs: Long,
+    /** Gets the start of each gesture and the moment its last finger is lifted. */
+    private val anchors: AnchorRecorder? = null,
 ) {
     companion object {
         const val EV_SYN = 0
@@ -80,8 +82,11 @@ class EvdevGestureBuilder(
             if (pendingDown[s]) {
                 // Driver yang mengganti tracking id tanpa -1: tutup jejak lama dulu.
                 if (live[s] != null) finishStroke(s, timeUs)
-                if (gestureStartUs < 0) gestureStartUs = timeUs
-                live[s] = mutableListOf(point(s, timeUs))
+                val first = gestureStartUs < 0
+                if (first) gestureStartUs = timeUs
+                val p = point(s, timeUs)
+                live[s] = mutableListOf(p)
+                if (first) anchors?.onDown(timeUs / 1000, p.x, p.y)
                 pendingDown[s] = false
             } else if (moved[s]) {
                 live[s]?.add(point(s, timeUs))
@@ -98,6 +103,7 @@ class EvdevGestureBuilder(
             }
             doneStrokes.clear()
             gestureStartUs = -1
+            anchors?.onUp(timeUs / 1000)
         }
     }
 }
