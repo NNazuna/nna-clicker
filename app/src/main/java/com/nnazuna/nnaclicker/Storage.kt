@@ -221,6 +221,11 @@ class Storage(context: Context) {
         get() = prefs.getBoolean("allow_automation", false)
         set(v) = prefs.edit().putBoolean("allow_automation", v).apply()
 
+    /** Smart recording: keep a picture around each touch and wait for it when playing (see [Anchor]). */
+    var smartRecord: Boolean
+        get() = prefs.getBoolean("smart_record", false)
+        set(v) = prefs.edit().putBoolean("smart_record", v).apply()
+
     /** Tingkat gelap 10–95 %. */
     var dimLevel: Int
         get() = prefs.getInt("dim_level", 80)

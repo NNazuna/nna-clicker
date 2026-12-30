@@ -22,6 +22,12 @@ interface Step {
  * [at] = milidetik sejak tombol Rekam ditekan.
  */
 class RecGesture(override var at: Long, val strokes: List<Stroke>) : Step {
+    /**
+     * Smart recording: a small picture of the screen around the first touch, taken just before the
+     * touch reached the app. Playback waits until it is on screen again (see [Anchor]). Null = none.
+     */
+    var anchor: ImageStep? = null
+
     override val duration: Long
         get() = (strokes.maxOfOrNull { it.points.last().t } ?: 1L).coerceAtLeast(1L)
 
@@ -51,7 +57,7 @@ class RecGesture(override var at: Long, val strokes: List<Stroke>) : Step {
         if (dx == 0f && dy == 0f) this
         else RecGesture(at, strokes.map { s ->
             Stroke(s.points.map { TouchPoint((it.x + dx).coerceAtLeast(0f), (it.y + dy).coerceAtLeast(0f), it.t) })
-        })
+        }).also { it.anchor = anchor }
 
     companion object {
         /** Tap singkat di (x, y), untuk aksi "Tap image". */
@@ -287,9 +293,14 @@ class Recording(
     var retries: Int = 0
         set(v) { field = v.coerceIn(0, MAX_RETRIES) }
 
+    /** Smart wait: before a touch that has an [RecGesture.anchor], wait until its screen is back. */
+    var smartWait: Boolean = true
+
+    val hasAnchors: Boolean get() = gestures.any { it.anchor != null }
+
     /** Copy the settings that are not passed to the constructor (used when copying a recording). */
     fun copyExtrasFrom(o: Recording) {
-        settings = o.settings; screenW = o.screenW; screenH = o.screenH
+        settings = o.settings; screenW = o.screenW; screenH = o.screenH; smartWait = o.smartWait
         recovery.clear(); recovery.addAll(o.recovery); retries = o.retries
     }
 
@@ -312,7 +323,7 @@ class Recording(
         val out = Recording(id, name, created, gestures.map { g ->
             RecGesture(g.at, g.strokes.map { s ->
                 Stroke(s.points.map { TouchPoint(it.x * sx, it.y * sy, it.t) })
-            })
+            }).also { it.anchor = g.anchor }
         }.toMutableList(), images, flows)
         out.copyExtrasFrom(this)
         out.dim = dim; out.startAt = startAt
@@ -357,6 +368,7 @@ class Recording(
             for (g in gestures) {
                 put(JSONObject().apply {
                     put("at", g.at)
+                    g.anchor?.let { put("anchor", it.toJson()) }
                     put("strokes", JSONArray().apply {
                         for (s in g.strokes) {
                             // Disimpan rata: [x, y, t, x, y, t, ...] supaya file kecil
@@ -376,6 +388,7 @@ class Recording(
         if (flows.isNotEmpty()) put("flow", JSONArray().apply { flows.forEach { put(it.toJson()) } })
         if (recovery.isNotEmpty()) put("recovery", JSONArray().apply { recovery.forEach { put(it.toJson()) } })
         if (retries > 0) put("retries", retries)
+        if (!smartWait) put("smart", false)
     }
 
     companion object {
@@ -406,7 +419,9 @@ class Recording(
                     }
                     if (pts.isNotEmpty()) strokes.add(Stroke(pts))
                 }
-                if (strokes.isNotEmpty()) gs.add(RecGesture(go.getLong("at"), strokes))
+                if (strokes.isNotEmpty()) gs.add(RecGesture(go.getLong("at"), strokes).also { g ->
+                    go.optJSONObject("anchor")?.let { a -> g.anchor = runCatching { ImageStep.fromJson(a) }.getOrNull()?.takeIf { it.ready } }
+                })
             }
             val imgs = mutableListOf<ImageStep>()
             o.optJSONArray("images")?.let { ia ->
@@ -431,6 +446,7 @@ class Recording(
                     for (i in 0 until ra.length()) runCatching { it.recovery.add(ImageStep.fromJson(ra.getJSONObject(i))) }
                 }
                 it.retries = o.optInt("retries", 0)
+                it.smartWait = o.optBoolean("smart", true)
                 o.optJSONArray("screenSize")?.let { a ->
                     it.screenW = a.optInt(0); it.screenH = a.optInt(1)
                 }

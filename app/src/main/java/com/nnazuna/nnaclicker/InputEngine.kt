@@ -241,6 +241,8 @@ class InputEngine {
                         var found = true
                         when (st) {
                             is RecGesture -> {
+                                prog.anchorOf(st)?.let { waitAnchor(prog, it, rec.dim) }
+                                if (!playing) break
                                 val gg = if (jitterPx > 0) st.shifted(
                                     ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
                                     ((rnd.nextDouble() * 2 - 1) * jitterPx).toFloat(),
@@ -325,6 +327,20 @@ class InputEngine {
             sleepFor(60)
         }
         return false
+    }
+
+    /** Smart wait: hold the touch until its recorded screen is back, or [Anchor.TIMEOUT_MS] passed. */
+    private fun waitAnchor(prog: Program, a: ImageStep, dim: Float) {
+        var deadline = SystemClock.uptimeMillis() + Anchor.TIMEOUT_MS
+        var waited = false
+        while (playing) {
+            if (paused) { Thread.sleep(100); deadline += 100; continue }
+            val frame = ShellCapture.grab() ?: return
+            if (Anchor.present(frame, a, dim)) { if (waited) prog.smartWaited++; return }
+            if (SystemClock.uptimeMillis() >= deadline) { prog.smartMissed++; return }
+            waited = true
+            sleepFor(60)
+        }
     }
 
     private fun notFoundMessage(i: Int, st: ImageStep, best: Float) = Program.notFoundText(i, st, best)

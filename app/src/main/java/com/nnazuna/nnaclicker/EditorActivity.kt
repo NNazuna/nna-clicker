@@ -496,7 +496,7 @@ class EditorActivity : Activity() {
         val s = steps[i]
         val gap = if (i > 0) gapBefore(i) else 300L
         val copy: Step = when (s) {
-            is RecGesture -> RecGesture(s.at, s.strokes)
+            is RecGesture -> RecGesture(s.at, s.strokes).also { it.anchor = s.anchor }
             is ImageStep -> s.copy()
             is FlowStep -> s.copy().apply {
                 if (kind == FlowStep.LABEL) { ref = FlowStep.newId(); name = FlowUi.newLabelName(rec) }

@@ -633,6 +633,8 @@ class RecorderService : AccessibilityService() {
     private fun startRecording() {
         recorded.clear()
         recordedImages.clear()
+        held.clear()
+        anchoring = false
         recordStart = SystemClock.uptimeMillis()
         shizukuActive = false
 
@@ -671,20 +673,57 @@ class RecorderService : AccessibilityService() {
 
     private fun onGestureCaptured(g: RecGesture) {
         if (state != State.RECORDING || shizukuActive) return
+        val prev = recorded.lastOrNull()
         recorded.add(g)
-        passThrough(g)
+        // A touch made while the picture for the previous one is taken waits its turn.
+        if (anchoring) { held.add(g); return }
+        // Smart recording: the app below hasn't seen this touch yet, so the screen now is the one
+        // the touch was meant for. Keep a small picture of it, then pass the touch on.
+        // Touches in a fast sequence (or while an earlier one is still on its way) get no picture.
+        val spaced = prev == null || g.at - (prev.at + prev.duration) >= Anchor.MIN_GAP_MS
+        if (storage.smartRecord && Build.VERSION.SDK_INT >= 30 && spaced) {
+            anchoring = true
+            // Give the capture layer a frame to clear the finger trail before the screenshot.
+            handler.postDelayed({
+                A11yCapture.frame(this) { f ->
+                    handler.post {
+                        anchoring = false
+                        val p0 = g.strokes.first().points.first()
+                        val size = screenSize()
+                        if (f != null) g.anchor = Anchor.cut(f, p0.x, p0.y, size.x, size.y)
+                        val queue = listOf(g) + held
+                        held.clear()
+                        if (state == State.RECORDING) passAll(queue)
+                    }
+                }
+            }, 40)
+        } else {
+            passThrough(g)
+        }
+    }
+
+    /** A smart recording picture is being taken. */
+    private var anchoring = false
+
+    /** Touches made while [anchoring]; passed on in order afterwards. */
+    private val held = mutableListOf<RecGesture>()
+
+    private fun passAll(gs: List<RecGesture>) {
+        if (gs.isEmpty()) return
+        passThrough(gs[0]) { passAll(gs.drop(1)) }
     }
 
     /**
      * Mode biasa: teruskan gerakan yang barusan direkam ke aplikasi di bawah —
      * matikan sentuhan lapisan perekam sebentar, kirim gerakan, lalu nyalakan lagi.
      */
-    private fun passThrough(g: RecGesture) {
+    private fun passThrough(g: RecGesture, then: () -> Unit = {}) {
         setCaptureTouchable(false)
         handler.postDelayed({
             GestureRunner.run(this, g, 1f, handler, { true }) {
                 handler.postDelayed({
                     if (state == State.RECORDING) setCaptureTouchable(true)
+                    then()
                 }, 10)
             }
         }, 20)

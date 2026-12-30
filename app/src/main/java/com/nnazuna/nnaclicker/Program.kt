@@ -27,6 +27,15 @@ class Program(rec: Recording) {
 
     val isEmpty: Boolean get() = steps.isEmpty()
 
+    private val smart = rec.smartWait
+
+    /** Smart recording picture to wait for before gesture [st], or null to touch right away. */
+    fun anchorOf(st: RecGesture): ImageStep? = if (smart) st.anchor?.takeIf { it.ready } else null
+
+    /** Touches that had to wait for their screen, and those made anyway after [Anchor.TIMEOUT_MS]. */
+    var smartWaited = 0
+    var smartMissed = 0
+
     /** Index to start the first loop at (see [Recording.startAt]). */
     val start: Int = if (rec.startAt < 0) 0 else steps.indexOfFirst { it.at >= rec.startAt }.coerceAtLeast(0)
 

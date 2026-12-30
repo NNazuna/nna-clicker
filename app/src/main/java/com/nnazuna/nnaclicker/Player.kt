@@ -85,8 +85,14 @@ class Player(
         when (val st = steps[idx]) {
             is RecGesture -> {
                 instant = 0
-                val g = if (jitterPx > 0) st.shifted(rand(jitterPx), rand(jitterPx)) else st
-                GestureRunner.run(svc, g, speed, handler, { running }) { done(true) }
+                val touch = {
+                    val g = if (jitterPx > 0) st.shifted(rand(jitterPx), rand(jitterPx)) else st
+                    GestureRunner.run(svc, g, speed, handler, { running }) { done(true) }
+                }
+                val a = program.anchorOf(st)
+                if (a != null && Build.VERSION.SDK_INT >= 30) {
+                    waitAnchor(a, SystemClock.uptimeMillis() + Anchor.TIMEOUT_MS, false, touch)
+                } else touch()
             }
             is ImageStep -> {
                 instant = 0
@@ -145,6 +151,27 @@ class Player(
                     SystemClock.uptimeMillis() >= deadline -> done(false)
                     // Accessibility screenshots are rate-limited, so poll at about 3 per second.
                     else -> handler.postDelayed({ waitImage(st, deadline) }, 340)
+                }
+            }
+        }
+    }
+
+    /**
+     * Smart wait: check that the screen this touch was recorded on is back, then [touch].
+     * After the deadline the touch is made anyway, like playback without smart wait.
+     */
+    private fun waitAnchor(a: ImageStep, deadline: Long, waited: Boolean, touch: () -> Unit) {
+        if (!running) return
+        if (paused) { handler.postDelayed({ waitAnchor(a, deadline + 200, waited, touch) }, 200); return }
+        A11yCapture.frame(svc) { frame ->
+            val ok = frame == null || Anchor.present(frame, a, rec.dim)
+            handler.post {
+                if (!running) return@post
+                when {
+                    // No screenshot (rate limit or error): don't hold playback up.
+                    ok -> { if (waited) program.smartWaited++; touch() }
+                    SystemClock.uptimeMillis() >= deadline -> { program.smartMissed++; touch() }
+                    else -> handler.postDelayed({ waitAnchor(a, deadline, true, touch) }, 340)
                 }
             }
         }

@@ -280,6 +280,12 @@ class MainActivity : Activity() {
         addRow(app, "Tutorial", "How to record, play, and edit") {
             startActivity(Intent(this, TutorialActivity::class.java))
         }
+        val (smartRow, _) = k.switchRow("Smart recording (experimental)", storage.smartRecord) { on ->
+            storage.smartRecord = on
+            if (on) toast("New recordings will wait for each screen before tapping. Needs Android 11+")
+        }
+        app.addView(smartRow)
+        app.addView(k.divider())
         val (autoRow, _) = k.switchRow("Allow other apps (Tasker)", storage.allowAutomation) { on ->
             storage.allowAutomation = on
         }
@@ -603,7 +609,7 @@ class MainActivity : Activity() {
             recs.forEach {
                 append(it.id).append(it.name).append(it.steps().size).append(it.length)
                 append(it.images.size).append(it.flows.size).append(it.settings != null)
-                append(it.recovery.size).append(it.retries).append('|')
+                append(it.recovery.size).append(it.retries).append(it.smartWait).append(it.hasAnchors).append('|')
             }
         }
         if (key == listKey && listGroup.childCount > 0) return
@@ -678,6 +684,7 @@ class MainActivity : Activity() {
         if (r.flows.any { it.kind == FlowStep.GOTO }) parts += "repeats"
         if (r.settings != null) parts += "own settings"
         if (r.recovery.isNotEmpty() || r.retries > 0) parts += "recovery"
+        if (r.hasAnchors) parts += if (r.smartWait) "smart wait" else "smart wait off"
         return parts.joinToString("  ·  ")
     }
 
@@ -706,7 +713,8 @@ class MainActivity : Activity() {
             menu.add(0, 3, 2, L.t("Rename"))
             menu.add(0, 6, 3, L.t("Duplicate"))
             menu.add(0, 4, 3, L.t("Export"))
-            menu.add(0, 5, 4, L.t("Delete"))
+            if (r.hasAnchors) menu.add(0, 7, 4, L.t(if (r.smartWait) "Turn smart wait off" else "Turn smart wait on"))
+            menu.add(0, 5, 5, L.t("Delete"))
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     1 -> { storage.selectedId = r.id; refreshSettings(); renderList() }
@@ -715,6 +723,7 @@ class MainActivity : Activity() {
                     3 -> rename(r)
                     4 -> export(r)
                     5 -> confirmDelete(r)
+                    7 -> { r.smartWait = !r.smartWait; storage.save(r); renderList() }
                 }
                 true
             }
