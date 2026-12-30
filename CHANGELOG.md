@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Recordings remember the screen size they were made on. When an exported recording is imported on a phone with a different resolution, tap and swipe positions are scaled to fit.
 
 ### Fixed
+- The message for why playback stopped now shows next to the floating panel. As a toast it was never shown over other apps when notifications were off for NNA Clicker, which is the default on Android 13 and later.
 - Recovery rules could be skipped in standard mode because the screenshot for them was refused right after the previous one. It is now tried again.
 - Shizuku mode recorded 0 actions on devices that list a touchpad or pen before the touchscreen, such as the Samsung Galaxy Tab S8 (#10). The app now prefers the real finger touchscreen.
 

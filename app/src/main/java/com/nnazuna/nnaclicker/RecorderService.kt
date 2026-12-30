@@ -53,6 +53,7 @@ class RecorderService : AccessibilityService() {
     internal val multiTap = MultiTargetPicker(this)
     internal val setupList = SetupListOverlay(this)
     private val runPill = RunPill(this)
+    private val notice = NoticeOverlay(this)
 
     var state = State.IDLE
         private set
@@ -232,6 +233,9 @@ class RecorderService : AccessibilityService() {
 
     val isPanelShown: Boolean get() = panel != null
 
+    /** Top left corner of the panel (its last or default spot when hidden). */
+    internal fun panelPosition(): Point = panelParams?.let { Point(it.x, it.y) } ?: Point(dp(12f), dp(160f))
+
     /** Entry point from the main screen: place numbered targets over any app. */
     fun startMultiTarget() = multiTap.startMultiTap()
 
@@ -355,6 +359,7 @@ class RecorderService : AccessibilityService() {
     }
 
     fun hidePanel() {
+        notice.remove()
         closeMenu()
         stopAll()
         panel?.let { runCatching { wm.removeView(it) } }
@@ -581,6 +586,7 @@ class RecorderService : AccessibilityService() {
 
     /** Screen as a half-resolution frame, with the panel hidden. Used by the image step "Test" button. */
     fun captureFrame(cb: (ScreenFrame?) -> Unit) {
+        notice.remove()
         closeMenu()
         panel?.visibility = View.INVISIBLE
         handler.postDelayed({
@@ -631,6 +637,7 @@ class RecorderService : AccessibilityService() {
     // ---------- merekam ----------
 
     private fun startRecording() {
+        notice.remove()
         recorded.clear()
         recordedImages.clear()
         held.clear()
@@ -820,6 +827,7 @@ class RecorderService : AccessibilityService() {
     private var stopByUser = false
 
     private fun startPlaying(fromAt: Long = -1, minDelayMs: Long = 0) {
+        notice.remove()
         multiTap.removeMultiGhost()
         // Recordings from another phone are scaled to this screen (touch steps only).
         val rec = storage.selected()?.let { r -> screenSize().let { r.scaledTo(it.x, it.y) } }
@@ -904,7 +912,7 @@ class RecorderService : AccessibilityService() {
     private val limitStop = Runnable {
         if (state == State.PLAYING) {
             stopPlaying(byUser = false)
-            toast("Auto stopped after $playMaxMin min")
+            notice.show("Auto stopped after $playMaxMin min")
         }
     }
 
@@ -973,6 +981,7 @@ class RecorderService : AccessibilityService() {
     private fun snap() {
         if (snapping) return
         snapping = true
+        notice.remove()
         val at = SystemClock.uptimeMillis() - recordStart
         val recording = state == State.RECORDING
         val size = screenSize()
@@ -1055,7 +1064,8 @@ class RecorderService : AccessibilityService() {
         val rec = playingRec
         playingRec = null
         if (error != null) {
-            toast(error)
+            // With a run log entry the message comes after its screenshot, so it isn't in the picture.
+            if (rec == null || stopByUser) notice.show(error)
         }
         if (rec == null) return
         if (error != null && !stopByUser) {
@@ -1090,6 +1100,7 @@ class RecorderService : AccessibilityService() {
                 captureScreen { png ->
                     handler.post {
                         panel?.visibility = View.VISIBLE
+                        if (state == State.IDLE && isPanelShown) notice.show(error)
                         Thread { runCatching { storage.addRunLog(entry, png) } }.start()
                         onChanged?.invoke()
                     }
